@@ -301,3 +301,8 @@ Amazon's home screen comes straight back.
   `SETUP_PIN` in `.env` to require a PIN.
 - **Google TV / Chromecast with Google TV** isn't supported (different home screen app).
 - **Amazon can break the Home button takeover** with a firmware update. Another reason to block updates.
+
+## Credits
+
+Trailers (optional): this product uses the TMDB API but is not endorsed or certified by TMDB.
+Each person uses their own free TMDB key; RambleBase never ships one.
