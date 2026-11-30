@@ -31,42 +31,59 @@
     </div>
   </header>
 
-  <h2 class="row-title">Watch</h2>
-  <div id="apps" class="row"></div>
+  <!-- Each row sits in a .home-sec; the order comes from the settings page (Home screen rows). -->
+  <div class="home-sec" data-key="watch">
+    <h2 class="row-title">Watch</h2>
+    <div id="apps" class="row"></div>
+  </div>
 
-  <!-- Homelab quick view: the tiles ticked "Show on the home screen" -->
-  <h2 class="row-title hidden" id="hubrow-title">Homelab</h2>
-  <div id="hubrow" class="hubrow hidden"></div>
+  <div class="home-sec" data-key="homelab">
+    <!-- Homelab quick view: the tiles ticked "Show on the home screen" -->
+    <h2 class="row-title hidden" id="hubrow-title">Homelab</h2>
+    <div id="hubrow" class="hubrow hidden"></div>
+  </div>
 
-  <h2 class="row-title hidden" id="continue-title">Continue Watching</h2>
-  <div id="continue" class="row hidden"></div>
+  <div class="home-sec" data-key="plex_continue">
+    <h2 class="row-title hidden" id="continue-title">Continue Watching</h2>
+    <div id="continue" class="row hidden"></div>
+  </div>
 
-  <h2 class="row-title hidden" id="jf-continue-title">Continue Watching</h2>
-  <div id="jf-continue" class="row hidden"></div>
+  <div class="home-sec" data-key="jf_continue">
+    <h2 class="row-title hidden" id="jf-continue-title">Continue Watching</h2>
+    <div id="jf-continue" class="row hidden"></div>
+  </div>
 
-  <h2 class="row-title hidden" id="livetv-title">Live TV</h2>
-  <div id="livetv" class="row hidden"></div>
+  <div class="home-sec" data-key="livetv">
+    <h2 class="row-title hidden" id="livetv-title">Live TV</h2>
+    <div id="livetv" class="row hidden"></div>
+  </div>
 
-  <h2 class="row-title hidden" id="recent-title">Recently Added</h2>
-  <div id="recent-plex" class="row hidden"></div>
+  <div class="home-sec" data-key="plex_recent">
+    <h2 class="row-title hidden" id="recent-title">Recently Added</h2>
+    <div id="recent-plex" class="row hidden"></div>
+  </div>
 
-  <h2 class="row-title hidden" id="jf-recent-title">Recently Added</h2>
-  <div id="jf-recent" class="row hidden"></div>
+  <div class="home-sec" data-key="jf_recent">
+    <h2 class="row-title hidden" id="jf-recent-title">Recently Added</h2>
+    <div id="jf-recent" class="row hidden"></div>
+  </div>
 
-  <h2 class="row-title">Home</h2>
-  <div class="row">
-    <button class="tile f action" id="go-requests">
-      <span class="tile-icon">＋</span><span class="tile-label">Request a movie or show</span>
-    </button>
-    <button class="tile f action" id="go-cameras">
-      <span class="tile-icon">◉</span><span class="tile-label">Cameras</span>
-    </button>
-    <button class="tile f action hidden" id="go-lab">
-      <span class="tile-icon">▦</span><span class="tile-label">Homelab</span>
-    </button>
-    <button class="tile f action dim" id="go-settings">
-      <span class="tile-icon">⚙</span><span class="tile-label">Fire TV settings</span>
-    </button>
+  <div class="home-sec" data-key="home">
+    <h2 class="row-title">Home</h2>
+    <div class="row">
+      <button class="tile f action" id="go-requests">
+        <span class="tile-icon">＋</span><span class="tile-label">Request a movie or show</span>
+      </button>
+      <button class="tile f action" id="go-cameras">
+        <span class="tile-icon">◉</span><span class="tile-label">Cameras</span>
+      </button>
+      <button class="tile f action hidden" id="go-lab">
+        <span class="tile-icon">▦</span><span class="tile-label">Homelab</span>
+      </button>
+      <button class="tile f action dim" id="go-settings">
+        <span class="tile-icon">⚙</span><span class="tile-label">Fire TV settings</span>
+      </button>
+    </div>
   </div>
 </section>
 

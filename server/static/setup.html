@@ -70,6 +70,9 @@
   .shared { font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
   .sharedtitle { margin: 34px 0 14px; font-size: 22px; }
   .sharedtitle small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .order-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .order-row .n { color: var(--muted); width: 22px; text-align: right; }
+  .order-row span.t { flex: 1; }
   .rowchecks .check { margin-top: 10px; }
   footer { color: var(--muted); font-size: 14px; margin-top: 30px; }
   /* Homelab apps */
@@ -152,11 +155,16 @@
   </div>
 
   <!-- HOME SCREEN ROWS (per TV) -->
-  <div class="card" data-sec="rows" data-tv="1">
-    <div class="head"><h2>Home screen rows<small>What this TV shows besides the clock, weather and Watch row. Each one also needs its connection set up further down.</small></h2>
+  <div class="card" data-sec="rows">
+    <div class="head"><h2>Home screen rows<small>Which rows this TV shows, and their order from top to bottom.</small></h2>
       <span class="tvtag"></span></div>
     <div class="body"><div class="fields">
-      <div class="rowchecks" id="rows-list"></div>
+      <div id="rows-onoff">
+        <p class="help">Show on this TV (each also needs its connection set up further down):</p>
+        <div class="rowchecks" id="rows-list"></div>
+      </div>
+      <label>Order on the home screen, top to bottom (↑ ↓ to move). A row with nothing to show just doesn't appear.</label>
+      <div id="order-list"></div>
       <div class="buttons"><button class="primary save">Save</button></div>
       <div class="msg"></div>
     </div></div>

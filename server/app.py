@@ -85,6 +85,7 @@ async def api_config(request: Request, stick: str = "", name: str = ""):
         "idle_minutes": tv["idle_minutes"] if tv["standby"] else 0,
         "standby": tv["standby"],
         "screen_edges": tv["screen_edges"],
+        "order": tv["order"],
         "quiet_hours": tv["quiet_hours"],
         "drift_seconds": c.get("drift_seconds", 120),
         "frigate_url": fr.get("url", "").rstrip("/"),
@@ -1299,7 +1300,9 @@ def _setup_view(tid: str = "") -> dict:
         "pin_required": bool(SETUP_PIN),
         "ready": features(c),
         # Which TV these per-TV cards are for ("" = main), and the list for the picker.
-        "tv": {"id": tid, "name": tv["name"], "rows": tv["rows"], "theme_custom": tv["theme_custom"]},
+        "tv": {"id": tid, "name": tv["name"], "rows": tv["rows"], "order": tv["order"],
+               "theme_custom": tv["theme_custom"]},
+        "section_names": tvs.SECTIONS,
         "tvs": tvs.listing(c),
         "row_names": tvs.ROW_NAMES,
         "theme": tv["theme"],
@@ -1362,6 +1365,8 @@ async def _save_tv_settings(tid: str, b: dict):
             vals["theme"] = _theme_from(b["theme"])
     if "rows" in b:
         vals["rows"] = {r: bool((b["rows"] or {}).get(r)) for r in tvs.ROWS}
+        if "order" in (b["rows"] or {}):
+            vals["order"] = tvs.clean_order(b["rows"]["order"])
     if "tvname" in b:
         name = str((b["tvname"] or {}).get("name") or "").strip()[:40]
         if not name:
@@ -1385,16 +1390,19 @@ async def api_setup_save(request: Request):
         if mine:
             await _save_tv_settings(tid, mine)
     ch: dict = {}
+    if "rows" in b:
+        # Main has no on/off rows (a browser shows everything), just the order.
+        ch.setdefault("general", {})["home_order"] = tvs.clean_order((b["rows"] or {}).get("order"))
     if "general" in b:
         g = b["general"]
-        ch["general"] = {
+        ch.setdefault("general", {}).update({
             "idle_minutes": _int(g.get("idle_minutes", 10), "Idle minutes", 1, 240),
             "drift_seconds": _int(g.get("drift_seconds", 120), "Drift seconds", 10, 3600),
             "screen_edges": _int(g.get("screen_edges", 0), "Screen edges", 0, 10),
             "quiet_hours": {"enabled": bool(g.get("quiet_enabled", True)),
                             "start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
                             "end": _hhmm(g.get("quiet_end"), "Quiet hours end")},
-        }
+        })
     if "theme" in b:
         ch["theme"] = _theme_from(b["theme"])
     if "location" in b:

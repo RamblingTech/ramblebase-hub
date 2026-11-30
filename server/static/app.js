@@ -198,6 +198,15 @@
     }
   }
 
+  // Put the home screen groups in the order picked on the settings page (Home screen rows).
+  function applyOrder(order) {
+    var home = $('#home');
+    (order || []).forEach(function (k) {
+      var sec = home.querySelector('.home-sec[data-key="' + k + '"]');
+      if (sec) home.appendChild(sec);   // moving each to the end in turn = that order
+    });
+  }
+
   // Which homelab apps are switched on (from the /setup page). Anything off is hidden.
   function on(name) { return !!(cfg && cfg.features && cfg.features[name]); }
 
@@ -1049,6 +1058,7 @@
       var edge = Math.max(0, Math.min(10, +c.screen_edges || 0));
       document.body.style.transform = edge ? 'scale(' + (1 - edge / 50) + ')' : '';
       if (appsChanged) { renderApps(); uploadIcons(); }
+      applyOrder(c.order);
       applyFeatures();
     });
   }

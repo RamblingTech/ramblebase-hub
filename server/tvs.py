@@ -23,6 +23,20 @@ ROWS = ("homelab", "plex", "jellyfin", "livetv", "requests", "cameras")
 ROW_NAMES = {"homelab": "Homelab (tiles, quick view, UPS and homelab alerts)", "plex": "Plex rows",
              "jellyfin": "Jellyfin rows", "livetv": "Live TV", "requests": "Requests (Seerr)",
              "cameras": "Cameras (standby view and person pop-ups)"}
+# The groups on the home screen, top to bottom by default. Each TV (and main) can reorder them.
+SECTIONS = {"watch": "Watch (your apps)", "homelab": "Homelab quick view",
+            "plex_continue": "Continue Watching · Plex", "jf_continue": "Continue Watching · Jellyfin",
+            "livetv": "Live TV", "plex_recent": "Recently Added · Plex", "jf_recent": "Recently Added · Jellyfin",
+            "home": "Home tiles (Requests, Cameras, Homelab, Fire TV settings)"}
+
+
+def clean_order(v) -> list:
+    """The saved order, minus anything unknown, plus anything new added at the end."""
+    out = [k for k in (v if isinstance(v, list) else []) if k in SECTIONS]
+    out = list(dict.fromkeys(out))
+    return out + [k for k in SECTIONS if k not in out]
+
+
 # Which home screen row each TV feature belongs to.
 FEATURE_ROW = {"hub": "homelab", "ups": "homelab", "plex": "plex", "jellyfin": "jellyfin",
                "livetv": "livetv", "requests": "requests", "cameras": "cameras"}
@@ -109,7 +123,8 @@ def effective(c: dict, stick: str = "") -> dict:
     tv = entries(c).get(stick) if stick else None
     if tv is None:
         return {"id": "", "name": "Computer / main", "apps": [a for a in c.get("apps") or [] if isinstance(a, dict)],
-                "rows": {r: True for r in ROWS}, "screen_edges": c.get("screen_edges", 0), "standby": True,
+                "rows": {r: True for r in ROWS}, "order": clean_order(c.get("home_order")),
+                "screen_edges": c.get("screen_edges", 0), "standby": True,
                 "idle_minutes": c.get("idle_minutes", 10), "quiet_hours": main_quiet,
                 "theme": settings.theme(c), "theme_custom": True}
     rows = tv.get("rows") if isinstance(tv.get("rows"), dict) else {}
@@ -117,7 +132,7 @@ def effective(c: dict, stick: str = "") -> dict:
     custom = bool(t and COLOR.match(str(t.get("accent", ""))) and COLOR.match(str(t.get("background", ""))))
     return {"id": stick, "name": str(tv.get("name") or "Fire TV"),
             "apps": [a for a in tv.get("apps") or [] if isinstance(a, dict)],
-            "rows": {r: rows.get(r) is True for r in ROWS},
+            "rows": {r: rows.get(r) is True for r in ROWS}, "order": clean_order(tv.get("order")),
             "screen_edges": tv.get("screen_edges", 0), "standby": tv.get("standby", True) is not False,
             "idle_minutes": tv.get("idle_minutes", 10), "quiet_hours": _quiet(tv.get("quiet_hours"), main_quiet),
             "theme": {"accent": t["accent"], "background": t["background"]} if custom else settings.theme(c),

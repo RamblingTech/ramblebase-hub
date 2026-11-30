@@ -158,9 +158,32 @@
       : (v.tvs.length ? 'Pick a TV to set it up. ' : 'No Fire Stick has connected yet. When one does, it appears here, starting blank. ') +
         'These main settings are what a computer\'s browser shows.';
     document.querySelectorAll('.tvtag').forEach(function (t) { t.textContent = v.tv.name; });
-    $('.card[data-sec="rows"]').hidden = !v.tv.id;
+    $('#rows-onoff').hidden = !v.tv.id;   // main (a browser) shows every row; only the order applies
+  }
+  var order = [];
+  function drawOrder() {
+    var box = $('#order-list');
+    box.innerHTML = '';
+    order.forEach(function (k, i) {
+      var r = document.createElement('div'); r.className = 'order-row';
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = (i + 1) + '.';
+      var t = document.createElement('span'); t.className = 't'; t.textContent = view.section_names[k];
+      r.appendChild(n); r.appendChild(t);
+      [['↑', -1], ['↓', 1]].forEach(function (x) {
+        var b = document.createElement('button'); b.className = 'small'; b.textContent = x[0];
+        b.disabled = x[1] < 0 ? i === 0 : i === order.length - 1;
+        b.addEventListener('click', function () {
+          order.splice(i, 1); order.splice(i + x[1], 0, k);
+          drawOrder(); markDirty('rows');
+        });
+        r.appendChild(b);
+      });
+      box.appendChild(r);
+    });
   }
   function drawRows(v) {
+    order = v.tv.order.slice();
+    drawOrder();
     var box = $('#rows-list');
     box.innerHTML = '';
     Object.keys(v.row_names).forEach(function (k) {
@@ -301,7 +324,7 @@
     switch (sec) {
       case 'theme': return { accent: themePick.accent, background: themePick.background,
                              follow_main: !!tvId && $('#th-follow').checked };
-      case 'rows': var r = {};
+      case 'rows': var r = { order: order.slice() };
         document.querySelectorAll('#rows-list input').forEach(function (cb) { r[cb.dataset.row] = cb.checked; });
         return r;
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,

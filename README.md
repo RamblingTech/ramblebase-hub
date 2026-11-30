@@ -174,6 +174,8 @@ Every Fire Stick gets its own settings. Put all their IPs in `STICKS=` (comma-se
 - On the settings page, pick it in **Settings for** at the top. These cards are then just for that TV:
   **Home screen rows** (Homelab, Plex, Jellyfin, Live TV, Requests, Cameras), **Screen and timers**
   (screen edges, standby, quiet hours), **Look and colours** and the **Watch row**.
+- **Home screen rows** also sets the **order** of the groups (Watch, Homelab, Continue Watching, Live TV,
+  Recently Added, Home tiles) with ↑ ↓. Pick **Computer / main** to set the order a browser shows.
 - Everything under **Shared by all TVs** (Plex, Frigate, Seerr, Homelab tiles...) is set up once.
 - Each stick is known by Android's device ID, so it keeps its settings even if its IP changes.
   Rename it or **Forget this TV** from the same bar. They're saved under `tvs:` in `config/ramblebase.yaml`.
