@@ -713,7 +713,8 @@
       r.appendChild(web);
       [['↑', -1], ['↓', 1]].forEach(function (x) {
         var btn = document.createElement('button'); btn.className = 'small'; btn.textContent = x[0];
-        btn.disabled = !a.shown || (x[1] < 0 ? i === 0 : i === list.length - 1);
+        btn.disabled = x[1] < 0 ? i === 0 : i === list.length - 1;
+        if (!a.shown) btn.style.visibility = 'hidden';   // only the apps on the row have an order
         btn.addEventListener('click', function () {
           var at = appItems.indexOf(a), to = at + x[1];
           appItems.splice(at, 1); appItems.splice(to, 0, a);
@@ -724,12 +725,24 @@
       box.appendChild(r);
     }
     shown.forEach(function (a, i) { row(a, i, shown); });
-    if (hidden.length) {
+    // Amazon's own apps and other built-in extras (Appstore, Music, Photos...) are tucked away
+    // unless you ask for them.
+    var clutter = hidden.filter(function (a) { return a.clutter; });
+    var list = showClutter ? hidden : hidden.filter(function (a) { return !a.clutter; });
+    if (list.length) {
       var sep = document.createElement('div'); sep.className = 'app-sep'; sep.textContent = 'Not on the home screen';
       box.appendChild(sep);
-      hidden.forEach(function (a, i) { row(a, i, hidden); });
+      list.forEach(function (a, i) { row(a, i, list); });
+    }
+    if (clutter.length) {
+      var more = document.createElement('button'); more.className = 'small x';
+      more.textContent = showClutter ? 'Hide Amazon\'s built-in apps'
+        : 'Show Amazon\'s built-in apps (' + clutter.length + ')';
+      more.addEventListener('click', function () { showClutter = !showClutter; drawApps(); });
+      box.appendChild(more);
     }
   }
+  var showClutter = false;
   function appsDirty() {
     $('#appscard').dataset.dirty = '1';
     hubMsg('#apps-msg', 'Not saved yet. Press Save when you\'re done.', 'note');

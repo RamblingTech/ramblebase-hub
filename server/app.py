@@ -1113,7 +1113,7 @@ async def api_stick_apps(request: Request, stick: str = ""):
     added = []
     if before is not None:
         # Something installed since this stick last reported (e.g. from the Appstore): put it on
-        # this TV's Watch row by itself. Amazon's own system apps are left out. The very first report
+        # this TV's Watch row by itself. Amazon's own apps and other built-in extras are left out. The very first report
         # adds nothing, so a new stick doesn't fill the row with everything it came with.
         had = {a.get("package") for a in before}
         c = load_config()
@@ -1121,7 +1121,8 @@ async def api_stick_apps(request: Request, stick: str = ""):
         row = tvs.effective(c, sid if own else "")["apps"]
         shown = {a.get("package") for a in row}
         for a in apps:
-            if a["package"] not in had and a["package"] not in shown and not a["system"]:
+            if a["package"] not in had and a["package"] not in shown \
+                    and not app_links.is_clutter(a["package"], a["label"], a["system"]):
                 row.append({"name": a["label"][:40], "package": a["package"]})
                 added.append(a["label"])
         if added:
@@ -1164,6 +1165,7 @@ async def api_setup_apps(request: Request):
                       "shown": True, "installed_on": (inst or {}).get("on", [])})
     for pkg, inst in sorted(installed.items(), key=lambda kv: (kv[1]["system"], kv[1]["label"].lower())):
         items.append({"package": pkg, "name": inst["label"], "web": "", "system": inst["system"],
+                      "clutter": app_links.is_clutter(pkg, inst["label"], inst["system"]),
                       "auto_web": app_links.web_for({"package": pkg, "name": inst["label"]}, plex_url(c),
                                                     settings.jellyfin_url(c)),
                       "shown": False, "installed_on": inst["on"]})

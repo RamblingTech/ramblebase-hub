@@ -98,3 +98,15 @@ def logo_for(app: dict) -> str:
         if word in name:
             return icon
     return ""
+
+
+# Streaming apps that come built in (or from Amazon) but you'd still want on the Watch row.
+# Every other built-in app and anything else from Amazon (Appstore, Music, Photos, Luna...)
+# is tucked away on the settings page.
+WANTED_BUILT_IN = set(BY_PACKAGE) | set(ICON_BY_PACKAGE) | {"com.amazon.avod"}
+
+
+def is_clutter(package: str, label: str, system: bool) -> bool:
+    if package in WANTED_BUILT_IN:
+        return False
+    return system or package.startswith("com.amazon.") or "amazon" in label.lower()
