@@ -26,7 +26,7 @@
   function msg(sec, text, ok) {
     var m = $('.msg', card(sec));
     m.textContent = text || '';
-    m.className = 'msg' + (text ? (ok ? ' ok' : ' bad') : '');
+    m.className = 'msg' + (text ? (ok === 'note' ? ' note' : ok ? ' ok' : ' bad') : '');
   }
 
   /* ---------- PIN ---------- */
@@ -73,47 +73,67 @@
     $('#servers').appendChild(row);
   }
 
-  function fill(v) {
+  // Puts the server's saved settings into the page. With "only", just that one card is refilled,
+  // so saving one card never throws away what you've typed (but not saved) in another.
+  function fill(v, only) {
     view = v;
-    $('#g-idle').value = v.general.idle_minutes;
-    $('#g-drift').value = v.general.drift_seconds;
-    $('#g-qon').checked = v.general.quiet_enabled;
-    $('#g-qtimes').hidden = !v.general.quiet_enabled;
-    $('#g-qs').value = v.general.quiet_start;
-    $('#g-qe').value = v.general.quiet_end;
-
-    $('#l-name').value = v.location.name || '';
-    $('#l-lat').value = v.location.lat;
-    $('#l-lon').value = v.location.lon;
-
-    $('#f-url').value = v.frigate.url || '';
-    $('#f-stream').value = v.frigate.standby_stream || 'birdseye';
-    $('#f-cams').value = (v.frigate.cameras || []).join(', ');
-    $('#f-alerts').checked = v.frigate.alerts;
-    $('#f-zone').checked = v.frigate.require_zone;
-
-    $('#s-url').value = v.seerr.url || '';
-    keyField($('#s-key'), v.seerr.key);
-    $('#p-url').value = v.plex.url || '';
-    keyField($('#p-key'), v.plex.key);
-    $('#j-url').value = v.jellyfin.url || '';
-    keyField($('#j-key'), v.jellyfin.key);
-    $('#j-user').value = v.jellyfin.user || '';
-    $('#t-url').value = v.tunarr.url || '';
-
-    $('#u-host').value = v.ups.host || '';
-    $('#u-port').value = v.ups.port || 3493;
-    $('#u-name').value = v.ups.name || '';
-
-    $('#servers').innerHTML = '';
-    (v.status.servers.length ? v.status.servers : [{}]).forEach(serverRow);
-    $('.results', card('status')).innerHTML = '';
-
+    function want(sec) { return !only || only === sec; }
+    if (want('general')) {
+      $('#g-idle').value = v.general.idle_minutes;
+      $('#g-drift').value = v.general.drift_seconds;
+      $('#g-qon').checked = v.general.quiet_enabled;
+      $('#g-qtimes').hidden = !v.general.quiet_enabled;
+      $('#g-qs').value = v.general.quiet_start;
+      $('#g-qe').value = v.general.quiet_end;
+    }
+    if (want('location')) {
+      $('#l-name').value = v.location.name || '';
+      $('#l-lat').value = v.location.lat;
+      $('#l-lon').value = v.location.lon;
+    }
+    if (want('frigate')) {
+      $('#f-url').value = v.frigate.url || '';
+      $('#f-stream').value = v.frigate.standby_stream || 'birdseye';
+      $('#f-cams').value = (v.frigate.cameras || []).join(', ');
+      $('#f-alerts').checked = v.frigate.alerts;
+      $('#f-zone').checked = v.frigate.require_zone;
+    }
+    if (want('seerr')) { $('#s-url').value = v.seerr.url || ''; keyField($('#s-key'), v.seerr.key); }
+    if (want('plex')) { $('#p-url').value = v.plex.url || ''; keyField($('#p-key'), v.plex.key); }
+    if (want('jellyfin')) {
+      $('#j-url').value = v.jellyfin.url || '';
+      keyField($('#j-key'), v.jellyfin.key);
+      $('#j-user').value = v.jellyfin.user || '';
+    }
+    if (want('tunarr')) $('#t-url').value = v.tunarr.url || '';
+    if (want('ups')) {
+      $('#u-host').value = v.ups.host || '';
+      $('#u-port').value = v.ups.port || 3493;
+      $('#u-name').value = v.ups.name || '';
+    }
+    if (want('status')) {
+      $('#servers').innerHTML = '';
+      (v.status.servers.length ? v.status.servers : [{}]).forEach(serverRow);
+      $('.results', card('status')).innerHTML = '';
+    }
     Object.keys(READY_KEY).forEach(function (sec) {
-      $('.on', card(sec)).checked = !!v[sec].enabled;
-      setChip(sec);
+      if (want(sec)) $('.on', card(sec)).checked = !!v[sec].enabled;
+      setChip(sec);   // every chip, so "Needs setup" / "On" stays right
+    });
+    document.querySelectorAll('.card[data-sec]').forEach(function (c) {
+      if (want(c.getAttribute('data-sec'))) delete c.dataset.dirty;
     });
   }
+
+  /* ---------- "Not saved yet" ---------- */
+  function markDirty(sec) {
+    var c = card(sec);
+    c.dataset.dirty = '1';
+    msg(sec, 'Not saved yet. Press Save when you\'re done.', 'note');
+  }
+  window.addEventListener('beforeunload', function (e) {
+    if (document.querySelector('.card[data-dirty]')) { e.preventDefault(); e.returnValue = ''; }
+  });
 
   function load() {
     api('GET', '/api/setup').then(function (v) {
@@ -156,7 +176,7 @@
     var btn = $('.save', card(sec));
     if (btn) btn.disabled = true;
     return api('POST', '/api/setup', body).then(function (v) {
-      fill(v);
+      fill(v, sec);
       if (!quiet) {
         var ready = sec === 'general' || !body[sec].enabled || v.ready[READY_KEY[sec]];
         msg(sec, ready ? 'Saved.' : 'Saved, but it still needs its address' +
@@ -201,6 +221,12 @@
       else if (view.ready[READY_KEY[sec]] || sec === 'location' && $('#l-lat').value) save(sec);
     });
     if (s) s.addEventListener('click', function () { save(sec); });
+    // Typing or ticking anything in this card (except a switch that saves itself) = unsaved.
+    c.addEventListener('input', function (e) { if (!e.target.classList.contains('on')) markDirty(sec); });
+    c.addEventListener('change', function (e) {
+      if (e.target.classList.contains('on')) { if (e.target.checked && !view.ready[READY_KEY[sec]]) markDirty(sec); }
+      else if (e.target.type === 'checkbox') markDirty(sec);
+    });
     if (t) t.addEventListener('click', function () { test(sec); });
   });
 
