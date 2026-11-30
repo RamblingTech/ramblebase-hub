@@ -234,8 +234,10 @@ LIVE = {
                              help="Their names and values appear on the tile. Leave blank for a count of everything.")],
                       "Up to 4 of your sensors, switches or locks, or a count of everything."),
     "frigate": ([], "Cameras streaming, detector speed, and uptime."),
-    "unifi": ([KEY("API key", "UniFi Network > Settings > Control Plane > Integrations > Create API Key "
-                              "(UniFi Network 9 or newer)."),
+    "unifi": ([KEY("API key", "Easiest: open https://YOUR-CONSOLE-IP/network/default/integrations/ and click "
+                              "Create New API Key (log in as the owner or a super admin). On some versions it's under "
+                              "Settings > Control Plane > Integrations, or Settings > System > Integrations. "
+                              "Make it on the console itself, not on unifi.ui.com."),
                Field("site", "Site name (optional)", placeholder="Default"), SSL_FIELD],
               "Devices online and clients connected."),
     "opnsense": ([Field("api_key_id", "API key", placeholder="the 'key' line from apikey.txt",
