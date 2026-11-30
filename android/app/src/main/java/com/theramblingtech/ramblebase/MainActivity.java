@@ -170,6 +170,8 @@ public class MainActivity extends Activity {
         super.onResume();
         web.onResume();
         if (offline) loadDashboard();
+        // Back from another app (maybe the Appstore): let the page check for newly installed apps.
+        else if (pageReady) js("window.rbResume && rbResume()");
     }
 
     @Override
@@ -198,6 +200,24 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return false;
             }
+        }
+
+        /**
+         * Amazon's Appstore, where you install apps. With a name it opens the search for it.
+         * Tries the Appstore app itself first, then Amazon's amzn:// store link.
+         */
+        @JavascriptInterface
+        public boolean openAppStore(String query) {
+            String q = query == null ? "" : query.trim();
+            if (q.isEmpty() && launch("com.amazon.venezia")) return true;
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("amzn://apps/android?s=" + android.net.Uri.encode(q)));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Exception ignored) {
+            }
+            return launch("com.amazon.venezia");
         }
 
         /** Open a plex:// link in the Plex app; falls back to just opening Plex. */

@@ -172,6 +172,18 @@
       });
       row.appendChild(b);
     });
+    // On the stick: a tile at the end that opens Amazon's Appstore. New apps you install there
+    // are added to this row by themselves when you come back.
+    if (N && (N.openAppStore || N.launch)) {
+      var g = el('button', 'tile f get-apps');
+      g.appendChild(el('span', 'tile-icon', '+'));
+      g.appendChild(el('span', 'tile-label', 'Get apps'));
+      g.addEventListener('click', function () {
+        var ok = N.openAppStore ? N.openAppStore('') : N.launch('com.amazon.venezia');
+        if (!ok) toast("Couldn't open the Appstore", true);
+      });
+      row.appendChild(g);
+    }
   }
 
   // Which homelab apps are switched on (from the /setup page). Anything off is hidden.
@@ -986,22 +998,27 @@
   // Tell the server which apps are installed on this stick, so the settings page can offer them
   // for the Watch row. (Needs stick app 1.9 or newer; older ones just skip this.)
   function reportApps() {
-    if (!N || !N.listApps) return;
+    if (!N || !N.listApps) return Promise.resolve();
     try {
-      fetch('/api/sticks/apps', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      return fetch('/api/sticks/apps', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify({ apps: JSON.parse(N.listApps()) }) }).catch(function () {});
-    } catch (e) {}
+    } catch (e) { return Promise.resolve(); }
   }
+  // Called by the stick app when you come back to RambleBase from another app (e.g. after installing
+  // something from the Appstore): report the apps, then reload settings so a new tile shows straight away.
+  window.rbResume = function () {
+    reportApps().then(function () { return loadConfig(); }).catch(function () {});
+  };
   setInterval(reportApps, 3600000);
 
   function loadConfig() {
     return getJSON('/api/config').then(function (c) {
       var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
       cfg = c;
-      if (window.RBTheme) RBTheme.apply(c.theme);
+      if (window.RBTheme) RBTheme.apply(c.theme);   // your colours from Look and colours
       // Screen edges: older TVs zoom in and cut off the edges (overscan). Shrink the whole page to fit.
       var edge = Math.max(0, Math.min(10, +c.screen_edges || 0));
-      document.body.style.transform = edge ? 'scale(' + (1 - edge / 50) + ')' : '';   // your colours from Look and colours
+      document.body.style.transform = edge ? 'scale(' + (1 - edge / 50) + ')' : '';
       if (appsChanged) renderApps();
       applyFeatures();
     });

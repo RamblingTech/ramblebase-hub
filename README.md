@@ -11,6 +11,8 @@ A Fire TV home screen that's actually yours, served from your own homelab.
 - **Cameras when nobody's watching** (Frigate Birdseye), with person pop-ups over any app.
   No cameras? Standby is a big drifting clock instead.
 - **Your own Live TV channels** with a TV guide (Tunarr).
+- **Your streaming apps up top.** A **Get apps** tile opens Amazon's Appstore. Anything you install there
+  shows up on the Watch row by itself when you come back, and you can switch apps off or reorder them on the settings page.
 - **Plex and Jellyfin rows:** Continue Watching and Recently Added.
 - **A Homelab screen, like Heimdall:** pick from about 100 homelab apps and each becomes a tile with its
   icon and an up/down check. About 30 of them also show live numbers, Heimdall-style: Proxmox, TrueNAS,

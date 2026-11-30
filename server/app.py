@@ -1074,12 +1074,33 @@ async def api_stick_apps(request: Request):
             apps.append({"package": pkg, "label": label or pkg, "system": bool(a.get("system"))})
     who = request.client.host if request.client else "?"
     data = _stick_apps()
+    before = data.get(who)
     data[who] = {"seen": int(time.time()), "apps": apps}
+    added = []
+    if before:
+        # Something installed since this stick last reported (e.g. from the Appstore): put it on the
+        # Watch row by itself. Amazon's own system apps are left out. The very first report adds nothing,
+        # so a new stick doesn't fill the row with everything it came with.
+        had = {a.get("package") for a in before.get("apps") or []}
+        c = load_config()
+        row = [a for a in (c.get("apps") or []) if isinstance(a, dict) and a.get("package")]
+        shown = {a["package"] for a in row}
+        for a in apps:
+            if a["package"] not in had and a["package"] not in shown and not a["system"]:
+                row.append({"name": a["label"][:40], "package": a["package"]})
+                added.append(a["label"])
+        if added:
+            try:
+                await asyncio.to_thread(settings.save_apps,
+                                        [{"name": str(a.get("name") or a["package"]), "package": a["package"],
+                                          "web": str(a.get("web") or "")} for a in row])
+            except OSError:
+                added = []
     try:
         STICK_APPS_PATH.write_text(json.dumps(data, indent=1))
     except OSError:
         pass
-    return {"ok": True, "count": len(apps)}
+    return {"ok": True, "count": len(apps), "added": added}
 
 
 @app.get("/api/setup/apps")
