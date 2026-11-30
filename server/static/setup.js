@@ -382,9 +382,8 @@
     head.appendChild(document.createTextNode((it ? 'Edit ' : 'Add ') + a.name));
     $('#hf-help').textContent = a.help || (a.stats ? '' : 'The tile shows whether it\'s up. In a PC browser, clicking it opens the app.');
     $('#hf-name').value = it ? it.name : a.name;
-    $('#hf-url').value = it ? it.url : '';
+    setAddress(it ? it.url : '', a);
     $('#hf-home').checked = it ? it.home !== false : true;
-    $('#hf-url').placeholder = a.scheme + '://192.168.1.10' + (a.port === 80 || a.port === 443 ? '' : ':' + a.port);
     var box = $('#hf-fields'); box.innerHTML = '';
     a.fields.forEach(function (f) {
       var id = 'hff-' + f.key;
@@ -406,10 +405,10 @@
     });
     hubMsg('#hf-msg', '');
     delete $('#hubcard').dataset.dirty;
-    $('#hf-url').focus();
+    $('#hf-host').focus();
   }
   function readHubForm() {
-    var a = hubEditing.app, body = { app: a.id, name: $('#hf-name').value, url: $('#hf-url').value,
+    var a = hubEditing.app, body = { app: a.id, name: $('#hf-name').value, url: buildAddress(),
                                      home: $('#hf-home').checked };
     if (hubEditing.item) body.id = hubEditing.item.id;
     a.fields.forEach(function (f) {
@@ -440,6 +439,54 @@
     $('#hub-form').hidden = true;
     delete $('#hubcard').dataset.dirty;
   });
+  /* The address in three boxes: protocol, IP and port (port preset to the app's usual one). */
+  function setAddress(url, a) {
+    var scheme = a.scheme, host = '', port = a.port, path = '';
+    if (url) {
+      try {
+        var u = new URL(url);
+        scheme = u.protocol.replace(':', '');
+        host = u.hostname;
+        port = u.port || (scheme === 'https' ? 443 : 80);
+        path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '');
+      } catch (e) { host = url; }
+    }
+    $('#hf-scheme').value = scheme;
+    $('#hf-host').value = host;
+    $('#hf-port').value = port;
+    $('#hf-path').value = path;
+    showPreview();
+  }
+  function buildAddress() {
+    var host = $('#hf-host').value.trim();
+    if (!host) return '';
+    var path = $('#hf-path').value.trim().replace(/\/$/, '');
+    if (path && path.charAt(0) !== '/') path = '/' + path;
+    var port = String($('#hf-port').value || '').trim();
+    return $('#hf-scheme').value + '://' + host + (port ? ':' + port : '') + path;
+  }
+  function showPreview() {
+    var url = buildAddress(), p = $('#hf-preview');
+    p.innerHTML = '';
+    if (!url) return;
+    p.appendChild(document.createTextNode('RambleBase will connect to '));
+    var b = document.createElement('b'); b.textContent = url; p.appendChild(b);
+  }
+  // Someone pasted a whole address into the IP box: split it into the three boxes.
+  $('#hf-host').addEventListener('input', function () {
+    var v = $('#hf-host').value.trim();
+    if (/^https?:\/\//i.test(v) && hubEditing) setAddress(v, hubEditing.app);
+    else if (/[:/]/.test(v) && !/^\[/.test(v)) {
+      var m = v.match(/^([^:/]+)(?::(\d+))?(\/.*)?$/);
+      if (m) { $('#hf-host').value = m[1]; if (m[2]) $('#hf-port').value = m[2]; if (m[3]) $('#hf-path').value = m[3]; }
+    }
+    showPreview();
+  });
+  ['#hf-scheme', '#hf-port', '#hf-path'].forEach(function (id) {
+    $(id).addEventListener('input', showPreview);
+    $(id).addEventListener('change', showPreview);
+  });
+
   $('#hub-form').addEventListener('input', function () {
     $('#hubcard').dataset.dirty = '1';
     hubMsg('#hf-msg', 'Not saved yet. Press Save when you\'re done.', 'note');

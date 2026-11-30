@@ -947,7 +947,7 @@ def _hub_from_body(b: dict) -> tuple[dict, dict]:
         raise HTTPException(400, "Bad tile id")
     url = _clean_url(b.get("url"))
     if not url:
-        raise HTTPException(400, "Type the app's address, for example http://192.168.1.10:8080")
+        raise HTTPException(400, "Type the app's IP address")
     item = {"id": item_id, "app": app_id, "name": str(b.get("name") or a.name).strip()[:40], "url": url,
             "home": bool(b.get("home", True))}
     sec = {}

@@ -70,6 +70,11 @@
   .hub-app .badge { font-size: 11px; color: var(--green); display: block; }
   .hub-form-head { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; margin-top: 12px; }
   .hub-empty { color: var(--muted); margin: 0; }
+  .addr { display: grid; grid-template-columns: 120px 1fr 130px; gap: 0 12px; }
+  .addr select { width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: #0b1410;
+    border: 1px solid var(--line); border-radius: 8px; }
+  .addr-preview { margin: 8px 0 0; }
+  .addr-preview b { color: var(--text); font-weight: 600; }
   @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } .grid3 { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -127,7 +132,15 @@
         <div class="hub-form-head" id="hf-head"></div>
         <p class="help" id="hf-help"></p>
         <label for="hf-name">Name on the tile</label><input id="hf-name" type="text">
-        <label for="hf-url">Address (what you type in a browser to open it)</label><input id="hf-url" type="text">
+        <div class="addr">
+          <div><label for="hf-scheme">Protocol</label>
+            <select id="hf-scheme"><option value="http">http</option><option value="https">https</option></select></div>
+          <div><label for="hf-host">IP address (or name)</label><input id="hf-host" type="text" placeholder="192.168.1.10" autocomplete="off"></div>
+          <div><label for="hf-port">Port</label><input id="hf-port" type="number" min="1" max="65535"></div>
+        </div>
+        <label for="hf-path">Path (optional, only if the app lives under one)</label>
+        <input id="hf-path" type="text" placeholder="/sonarr" autocomplete="off">
+        <p class="help addr-preview" id="hf-preview"></p>
         <div id="hf-fields"></div>
         <label class="check"><input type="checkbox" id="hf-home"> Show on the home screen (quick view under your apps)</label>
         <div class="buttons"><button id="hf-test">Test</button><button class="primary" id="hf-save">Save</button><button id="hf-cancel">Cancel</button></div>
