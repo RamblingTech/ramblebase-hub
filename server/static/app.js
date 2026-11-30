@@ -3,6 +3,10 @@
 (function () {
   'use strict';
   var N = window.RambleBase || null;
+  // On a stick: "?stick=ID&name=NAME", so the server sends this TV's own settings (see tvs.py).
+  // In a computer's browser (or an older stick app) it's empty and you get the main settings.
+  var STICK = '';
+  try { STICK = N && N.stickQuery ? '?' + N.stickQuery() : ''; } catch (e) {}
   var cfg = null;
   var current = 'home';
   var standbyTemp = null;
@@ -703,6 +707,7 @@
     getJSON('/api/banners').then(function (list) {
       var box = $('#banners');
       box.innerHTML = '';
+      if (!on('hub') && !on('ups')) return;   // this TV has its Homelab row switched off
       (list || []).forEach(function (b) { box.appendChild(el('div', 'banner', '⚠ ' + b.text)); });
     }).catch(function () {});
   }
@@ -1000,19 +1005,19 @@
   function reportApps() {
     if (!N || !N.listApps) return Promise.resolve();
     try {
-      return fetch('/api/sticks/apps', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      return fetch('/api/sticks/apps' + STICK, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify({ apps: JSON.parse(N.listApps()) }) }).catch(function () {});
     } catch (e) { return Promise.resolve(); }
   }
   // Called by the stick app when you come back to RambleBase from another app (e.g. after installing
   // something from the Appstore): report the apps, then reload settings so a new tile shows straight away.
   window.rbResume = function () {
-    reportApps().then(function () { return loadConfig(); }).catch(function () {});
+    reportApps().then(function () { return loadConfig(); }).then(renderApps).catch(function () {});
   };
   setInterval(reportApps, 3600000);
 
   function loadConfig() {
-    return getJSON('/api/config').then(function (c) {
+    return getJSON('/api/config' + STICK).then(function (c) {
       var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
       cfg = c;
       if (window.RBTheme) RBTheme.apply(c.theme);   // your colours from Look and colours

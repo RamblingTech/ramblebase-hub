@@ -171,7 +171,8 @@ public class RambleService extends AccessibilityService {
     private void pollAlerts() {
         try {
             JSONObject res = new JSONObject(httpGetString(
-                    MainActivity.serverUrl(this) + "api/alerts?since=" + alertSince));
+                    MainActivity.serverUrl(this) + "api/alerts?since=" + alertSince
+                    + "&" + MainActivity.stickQuery(this)));
             double now = res.optDouble("now", 0);
             JSONArray list = res.optJSONArray("alerts");
             boolean first = alertSince <= 0;
@@ -314,7 +315,7 @@ public class RambleService extends AccessibilityService {
     private boolean fetchConfig() {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(MainActivity.serverUrl(this) + "api/config");
+            URL url = new URL(MainActivity.serverUrl(this) + "api/config?" + MainActivity.stickQuery(this));
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(5000);
@@ -325,7 +326,9 @@ public class RambleService extends AccessibilityService {
             r.close();
             JSONObject cfg = new JSONObject(sb.toString());
             double minutes = cfg.optDouble("idle_minutes", 10);
+            // 0 = standby is switched off for this TV on the settings page.
             if (minutes >= 1) idleMs = (long) (minutes * 60_000L);
+            else if (cfg.has("idle_minutes")) idleMs = Long.MAX_VALUE / 2;
             return true;
         } catch (Exception ignored) {
             return false; // keep the last known value

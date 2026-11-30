@@ -16,3 +16,4 @@ config/.*.tmp
 config/ramblebase.yaml
 # Apps each stick reports (rebuilt automatically)
 config/stick-apps.json
+config/sticks.json

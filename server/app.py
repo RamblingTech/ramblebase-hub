@@ -22,6 +22,7 @@ import hub
 import hub_apps
 import hub_catalog
 import settings
+import tvs
 from settings import (CONFIG_PATH, features, jellyfin_url, load_config, plex_url, secret, switched_on,
                       tunarr_url)
 
@@ -60,24 +61,36 @@ async def cached(key: str, ttl: float, fn, fail_ttl: float = 30):
 # ---------- config for the TV ----------
 
 @app.get("/api/config")
-async def api_config():
+async def api_config(request: Request, stick: str = "", name: str = ""):
+    # A stick sends its ID (and Fire TV name) so it gets its own settings. See tvs.py.
+    sid = tvs.clean_id(stick)
+    if sid:
+        tvs.seen(sid, name.strip(), request.client.host if request.client else "")
+        try:
+            await asyncio.to_thread(tvs.ensure, sid, name.strip()[:60])
+        except OSError:
+            pass
     c = load_config()
     fr = c.get("frigate") or {}
-    on = features(c)
+    tv = tvs.effective(c, sid)
+    on = tvs.features({**features(c), "hub": bool(hub.items(c))}, tv)
     return {
-        "features": {**on, "hub": bool(hub.items(c))},
-        "theme": settings.theme(c),
+        "tv": {"id": tv["id"], "name": tv["name"]},
+        "features": on,
+        "theme": tv["theme"],
         "location": c.get("location", {}).get("name", ""),
-        "idle_minutes": c.get("idle_minutes", 10),
-        "screen_edges": c.get("screen_edges", 0),
-        "quiet_hours": c.get("quiet_hours", {"start": "23:00", "end": "06:00"}),
+        # 0 = this TV never goes to standby by itself.
+        "idle_minutes": tv["idle_minutes"] if tv["standby"] else 0,
+        "standby": tv["standby"],
+        "screen_edges": tv["screen_edges"],
+        "quiet_hours": tv["quiet_hours"],
         "drift_seconds": c.get("drift_seconds", 120),
         "frigate_url": fr.get("url", "").rstrip("/"),
         "standby_stream": fr.get("standby_stream", "birdseye"),
         "cameras": fr.get("cameras", []),
         # Each app tile also gets its website, for when the page is opened on a computer.
         "apps": [{**a, "web": app_links.web_for(a, plex_url(c), settings.jellyfin_url(c))}
-                 for a in (c.get("apps") or []) if isinstance(a, dict)],
+                 for a in tv["apps"]],
         "seerr_enabled": on["requests"],
     }
 
@@ -632,12 +645,15 @@ async def _start_alert_poller():
 
 
 @app.get("/api/alerts")
-async def api_alerts(since: float = 0):
-    """New pop-ups since a server timestamp. Call with since=0 first to get the current time."""
+async def api_alerts(since: float = 0, stick: str = ""):
+    """New pop-ups since a server timestamp. Call with since=0 first to get the current time.
+    With a stick ID, only the pop-ups that TV wants (its Cameras / Homelab rows switched on)."""
     now = time.time()
     if since <= 0:
         return {"now": now, "alerts": []}
-    return {"now": now, "alerts": [a for a in _alerts if a["ts"] > since]}
+    rows = tvs.effective(load_config(), tvs.clean_id(stick))["rows"]
+    return {"now": now, "alerts": [a for a in _alerts if a["ts"] > since
+                                   and rows["homelab" if a.get("kind") == "homelab" else "cameras"]]}
 
 
 # ---------- Frigate snapshot fallback ----------
@@ -1052,19 +1068,19 @@ async def api_setup_hub_delete(item_id: str, request: Request):
 # Each stick sends the list of apps installed on it when its home screen loads. The settings page
 # uses that to offer them for the Watch row (switch each on/off, set the order).
 
-STICK_APPS_PATH = CONFIG_PATH.parent / "stick-apps.json"
 PKG_RE = re.compile(r"^[A-Za-z0-9_.]{2,120}$")
 
 
-def _stick_apps() -> dict:
-    try:
-        return json.loads(STICK_APPS_PATH.read_text())
-    except (OSError, ValueError):
-        return {}
+def _tv_arg(request: Request) -> str:
+    """?tv=ID on the settings page: which TV's settings to show or save. Empty = main."""
+    tid = tvs.clean_id(request.query_params.get("tv"))
+    if tid and tid not in tvs.entries(load_config()):
+        raise HTTPException(404, "That TV isn't in the settings file any more. Reload the page.")
+    return tid
 
 
 @app.post("/api/sticks/apps")
-async def api_stick_apps(request: Request):
+async def api_stick_apps(request: Request, stick: str = ""):
     """Sent by a stick: the apps installed on it."""
     b = await request.json()
     apps = []
@@ -1072,51 +1088,58 @@ async def api_stick_apps(request: Request):
         pkg, label = str(a.get("package") or ""), str(a.get("label") or "")[:60]
         if PKG_RE.match(pkg):
             apps.append({"package": pkg, "label": label or pkg, "system": bool(a.get("system"))})
-    who = request.client.host if request.client else "?"
-    data = _stick_apps()
-    before = data.get(who)
-    data[who] = {"seen": int(time.time()), "apps": apps}
+    sid = tvs.clean_id(stick)
+    ip = request.client.host if request.client else "?"
+    key = sid or "ip-" + ip.replace(".", "-")        # older stick apps don't send an ID
+    data = tvs.registry()
+    before = data.get(key, {}).get("apps")
+    data.setdefault(key, {}).update({"seen": int(time.time()), "ip": ip, "apps": apps})
+    tvs.save_registry(data)
     added = []
-    if before:
-        # Something installed since this stick last reported (e.g. from the Appstore): put it on the
-        # Watch row by itself. Amazon's own system apps are left out. The very first report adds nothing,
-        # so a new stick doesn't fill the row with everything it came with.
-        had = {a.get("package") for a in before.get("apps") or []}
+    if before is not None:
+        # Something installed since this stick last reported (e.g. from the Appstore): put it on
+        # this TV's Watch row by itself. Amazon's own system apps are left out. The very first report
+        # adds nothing, so a new stick doesn't fill the row with everything it came with.
+        had = {a.get("package") for a in before}
         c = load_config()
-        row = [a for a in (c.get("apps") or []) if isinstance(a, dict) and a.get("package")]
-        shown = {a["package"] for a in row}
+        own = bool(sid) and sid in tvs.entries(c)
+        row = tvs.effective(c, sid if own else "")["apps"]
+        shown = {a.get("package") for a in row}
         for a in apps:
             if a["package"] not in had and a["package"] not in shown and not a["system"]:
                 row.append({"name": a["label"][:40], "package": a["package"]})
                 added.append(a["label"])
         if added:
+            clean = [{"name": str(a.get("name") or a["package"]), "package": a["package"],
+                      "web": str(a.get("web") or "")} for a in row]
             try:
-                await asyncio.to_thread(settings.save_apps,
-                                        [{"name": str(a.get("name") or a["package"]), "package": a["package"],
-                                          "web": str(a.get("web") or "")} for a in row])
+                if own:
+                    await asyncio.to_thread(settings.save_tv, sid, {"apps": clean})
+                else:
+                    await asyncio.to_thread(settings.save_apps, clean)
             except OSError:
                 added = []
-    try:
-        STICK_APPS_PATH.write_text(json.dumps(data, indent=1))
-    except OSError:
-        pass
     return {"ok": True, "count": len(apps), "added": added}
 
 
 @app.get("/api/setup/apps")
 async def api_setup_apps(request: Request):
-    """Your Watch row (switched on, in order) plus every other app the sticks have reported."""
+    """One TV's Watch row (switched on, in order) plus the other apps installed on it.
+    For main: every app any stick has reported."""
     _check_pin(request)
+    tid = _tv_arg(request)
     c = load_config()
-    sticks = _stick_apps()
+    reg = tvs.registry()
+    names = {t["id"]: t["name"] for t in tvs.listing(c)}
+    sticks = {k: v for k, v in reg.items() if v.get("apps") is not None and (not tid or k == tid)}
     installed: dict = {}
-    for ip, rep_ in sticks.items():
+    for sid, rep_ in sticks.items():
         for a in rep_.get("apps") or []:
             e = installed.setdefault(a["package"], {"label": a["label"], "system": a.get("system", False), "on": []})
-            e["on"].append(ip)
+            e["on"].append(names.get(sid) or rep_.get("ip") or sid)
     items = []
-    for a in c.get("apps") or []:
-        if not isinstance(a, dict) or not a.get("package"):
+    for a in tvs.effective(c, tid)["apps"]:
+        if not a.get("package"):
             continue
         inst = installed.pop(a["package"], None)
         items.append({"package": a["package"], "name": a.get("name") or (inst or {}).get("label") or a["package"],
@@ -1128,13 +1151,14 @@ async def api_setup_apps(request: Request):
                       "auto_web": app_links.web_for({"package": pkg, "name": inst["label"]}, plex_url(c),
                                                     settings.jellyfin_url(c)),
                       "shown": False, "installed_on": inst["on"]})
-    return {"items": items,
-            "sticks": [{"ip": ip, "seen": r.get("seen", 0), "count": len(r.get("apps") or [])} for ip, r in sticks.items()]}
+    return {"items": items, "tv": tid,
+            "sticks": [{"id": k, "seen": r.get("seen", 0), "count": len(r.get("apps") or [])} for k, r in sticks.items()]}
 
 
 @app.post("/api/setup/apps")
 async def api_setup_apps_save(request: Request):
     _check_pin(request)
+    tid = _tv_arg(request)
     out = []
     for a in (await request.json()).get("apps") or []:
         pkg, name = str(a.get("package") or "").strip(), str(a.get("name") or "").strip()[:40]
@@ -1145,9 +1169,29 @@ async def api_setup_apps_save(request: Request):
             raise HTTPException(400, f"{name}'s web address should start with http:// or https://")
         out.append({"name": name or pkg, "package": pkg, "web": web})
     try:
-        await asyncio.to_thread(settings.save_apps, out)
+        if tid:
+            await asyncio.to_thread(settings.save_tv, tid, {"apps": out})
+        else:
+            await asyncio.to_thread(settings.save_apps, out)
     except OSError as e:
         raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
+    return {"ok": True}
+
+
+@app.delete("/api/setup/tvs/{tv_id}")
+async def api_setup_tv_delete(tv_id: str, request: Request):
+    """Forget a TV. If that stick connects again it starts blank."""
+    _check_pin(request)
+    tid = tvs.clean_id(tv_id)
+    if not tid:
+        raise HTTPException(404, "No such TV")
+    try:
+        await asyncio.to_thread(settings.delete_tv, tid)
+    except OSError as e:
+        raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
+    data = tvs.registry()
+    data.pop(tid, None)
+    tvs.save_registry(data)
     return {"ok": True}
 
 
@@ -1196,22 +1240,27 @@ def _clean_key(v) -> str:
     return v.strip()
 
 
-def _setup_view() -> dict:
+def _setup_view(tid: str = "") -> dict:
     c = load_config()
+    tv = tvs.effective(c, tid)
     loc = c.get("location") or {}
     fr = c.get("frigate") or {}
     al = c.get("alerts") or {}
     ups = c.get("ups") or {}
-    q = c.get("quiet_hours") or {}
     sec = lambda n: settings.section(c, n) or {}
     return {
         "pin_required": bool(SETUP_PIN),
         "ready": features(c),
-        "theme": settings.theme(c),
-        "general": {"idle_minutes": c.get("idle_minutes", 10), "drift_seconds": c.get("drift_seconds", 120),
-                    "screen_edges": c.get("screen_edges", 0),
-                    "quiet_enabled": q.get("enabled", True) is not False,
-                    "quiet_start": q.get("start", "23:00"), "quiet_end": q.get("end", "06:00")},
+        # Which TV these per-TV cards are for ("" = main), and the list for the picker.
+        "tv": {"id": tid, "name": tv["name"], "rows": tv["rows"], "theme_custom": tv["theme_custom"]},
+        "tvs": tvs.listing(c),
+        "row_names": tvs.ROW_NAMES,
+        "theme": tv["theme"],
+        "main_theme": settings.theme(c),
+        "general": {"idle_minutes": tv["idle_minutes"], "drift_seconds": c.get("drift_seconds", 120),
+                    "screen_edges": tv["screen_edges"], "standby": tv["standby"],
+                    "quiet_enabled": tv["quiet_hours"]["enabled"],
+                    "quiet_start": tv["quiet_hours"]["start"], "quiet_end": tv["quiet_hours"]["end"]},
         "location": {"enabled": switched_on(c, "location"), "name": loc.get("name", ""),
                      "lat": loc.get("lat", ""), "lon": loc.get("lon", "")},
         "frigate": {"enabled": switched_on(c, "frigate"), "url": fr.get("url", ""),
@@ -1234,13 +1283,60 @@ def _setup_view() -> dict:
 @app.get("/api/setup")
 async def api_setup_get(request: Request):
     _check_pin(request)
-    return _setup_view()
+    return _setup_view(_tv_arg(request))
+
+
+def _theme_from(t: dict) -> dict:
+    out = {}
+    for k in ("accent", "background"):
+        v = str((t or {}).get(k) or "").strip().lower()
+        if not re.fullmatch(r"#[0-9a-f]{6}", v):
+            raise HTTPException(400, "Pick a colour")
+        out[k] = v
+    return out
+
+
+async def _save_tv_settings(tid: str, b: dict):
+    """The per-TV cards (Screen and timers, Look and colours, Home screen rows, the TV's name)."""
+    vals: dict = {}
+    drop: tuple = ()
+    if "general" in b:
+        g = b["general"]
+        vals.update({"screen_edges": _int(g.get("screen_edges", 0), "Screen edges", 0, 10),
+                     "standby": bool(g.get("standby", True)),
+                     "idle_minutes": _int(g.get("idle_minutes", 10), "Idle minutes", 1, 240),
+                     "quiet_hours": {"enabled": bool(g.get("quiet_enabled", True)),
+                                     "start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
+                                     "end": _hhmm(g.get("quiet_end"), "Quiet hours end")}})
+    if "theme" in b:
+        if (b["theme"] or {}).get("follow_main"):
+            drop = ("theme",)
+        else:
+            vals["theme"] = _theme_from(b["theme"])
+    if "rows" in b:
+        vals["rows"] = {r: bool((b["rows"] or {}).get(r)) for r in tvs.ROWS}
+    if "tvname" in b:
+        name = str((b["tvname"] or {}).get("name") or "").strip()[:40]
+        if not name:
+            raise HTTPException(400, "Give the TV a name")
+        vals["name"] = name
+    try:
+        await asyncio.to_thread(settings.save_tv, tid, vals, drop)
+    except OSError as e:
+        raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
 
 
 @app.post("/api/setup")
 async def api_setup_save(request: Request):
     _check_pin(request)
     b = await request.json()
+    tid = _tv_arg(request)
+    if tid:
+        # A TV is picked: the per-TV cards go to that TV; the shared cards (Plex, Frigate...) still
+        # save below as normal.
+        mine = {k: b.pop(k) for k in ("general", "theme", "rows", "tvname") if k in b}
+        if mine:
+            await _save_tv_settings(tid, mine)
     ch: dict = {}
     if "general" in b:
         g = b["general"]
@@ -1253,13 +1349,7 @@ async def api_setup_save(request: Request):
                             "end": _hhmm(g.get("quiet_end"), "Quiet hours end")},
         }
     if "theme" in b:
-        t = b["theme"] or {}
-        ch["theme"] = {}
-        for k in ("accent", "background"):
-            v = str(t.get(k) or "").strip().lower()
-            if not re.fullmatch(r"#[0-9a-f]{6}", v):
-                raise HTTPException(400, "Pick a colour")
-            ch["theme"][k] = v
+        ch["theme"] = _theme_from(b["theme"])
     if "location" in b:
         l = b["location"]
         lat, lon = str(l.get("lat", "")).strip(), str(l.get("lon", "")).strip()
@@ -1292,13 +1382,14 @@ async def api_setup_save(request: Request):
         ch["ups"] = {"enabled": bool(u.get("enabled")), "host": str(u.get("host", "")).strip(),
                      "port": _int(u.get("port") or 3493, "UPS port", 1, 65535),
                      "name": str(u.get("name", "")).strip()}
-    try:
-        await asyncio.to_thread(settings.save, ch)
-    except OSError as e:
-        raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}). "
-                                 "Is the config folder mounted read-only in docker-compose.yml?")
+    if ch:
+        try:
+            await asyncio.to_thread(settings.save, ch)
+        except OSError as e:
+            raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}). "
+                                     "Is the config folder mounted read-only in docker-compose.yml?")
     _cache.clear()   # so the TV sees the change straight away
-    return _setup_view()
+    return _setup_view(tid)
 
 
 async def _try_get(url: str, **kw):

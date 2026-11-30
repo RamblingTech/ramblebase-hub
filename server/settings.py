@@ -14,7 +14,10 @@ from pathlib import Path
 
 import yaml
 from ruamel.yaml import YAML
+import re
+
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 CONFIG_PATH = Path(os.environ.get("RAMBLEBASE_CONFIG", "/config/ramblebase.yaml"))
 SECRETS_PATH = CONFIG_PATH.parent / "secrets.yaml"
@@ -152,6 +155,54 @@ def save_apps(apps: list[dict]):
     _write(CONFIG_PATH, doc)
 
 
+def _load_doc() -> CommentedMap:
+    doc = None
+    if CONFIG_PATH.exists():
+        with open(CONFIG_PATH) as f:
+            doc = _yaml().load(f)
+    return doc if isinstance(doc, CommentedMap) else CommentedMap()
+
+
+def save_tv(tv_id: str, values: dict, remove: tuple = ()):
+    """Change one TV's settings under "tvs:" (see tvs.py). Only the keys given are changed."""
+    doc = _load_doc()
+    tvs = doc.get("tvs")
+    if not isinstance(tvs, CommentedMap):
+        tvs = CommentedMap()
+        doc["tvs"] = tvs
+        doc.yaml_set_comment_before_after_key(
+            "tvs", before="\nEach Fire Stick's own settings, by its device ID. Added by itself the first time a stick\n"
+                          "connects. Change them on the settings page (\"Settings for\" at the top) or here.")
+    tv = tvs.get(tv_id)
+    if not isinstance(tv, CommentedMap):
+        tv = CommentedMap()
+        tvs[tv_id] = tv
+    for k, v in values.items():
+        if k == "apps":
+            seq = CommentedSeq()
+            for a in v:
+                m = CommentedMap([("name", a["name"]), ("package", a["package"])])
+                if a.get("web"):
+                    m["web"] = a["web"]
+                m.fa.set_flow_style()
+                seq.append(m)
+            v = seq
+        elif isinstance(v, dict):
+            v = _flow(v)
+        tv[k] = v
+    for k in remove:
+        tv.pop(k, None)
+    _write(CONFIG_PATH, doc)
+
+
+def delete_tv(tv_id: str):
+    doc = _load_doc()
+    tvs = doc.get("tvs")
+    if isinstance(tvs, CommentedMap) and tv_id in tvs:
+        del tvs[tv_id]
+        _write(CONFIG_PATH, doc)
+
+
 def theme(c: dict | None = None) -> dict:
     c = load_config() if c is None else c
     t = c.get("theme") or {}
@@ -186,15 +237,22 @@ def _write(path: Path, data, mode: int | None = None):
     os.replace(tmp, path)
 
 
+def _q(v):
+    """Times like 23:00 must be written in quotes: unquoted, older YAML readers see 23:00 as the number 1380."""
+    if isinstance(v, str) and re.fullmatch(r"\d{1,2}:\d{2}", v):
+        return DoubleQuotedScalarString(v)
+    return v
+
+
 def _flow(d: dict) -> CommentedMap:
-    m = CommentedMap(d)
+    m = CommentedMap({k: _q(v) for k, v in d.items()})
     m.fa.set_flow_style()
     return m
 
 
 def _set(parent: CommentedMap, key: str, value):
     """Change one value. Keeps the comment on that line if there was one."""
-    parent[key] = value
+    parent[key] = _q(value)
 
 
 def _replace_list(seq: CommentedSeq, items: list):

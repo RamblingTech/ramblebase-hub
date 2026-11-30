@@ -166,6 +166,21 @@ off Amazon's screensaver. Run it again any time to repair a stick.
 
 ---
 
+## More than one TV
+
+Every Fire Stick gets its own settings. Put all their IPs in `STICKS=` (comma-separated) and run step 7 again.
+
+- The first time a stick connects it **starts blank**: just the clock, the weather and a **+ Get apps** tile.
+- On the settings page, pick it in **Settings for** at the top. These cards are then just for that TV:
+  **Home screen rows** (Homelab, Plex, Jellyfin, Live TV, Requests, Cameras), **Screen and timers**
+  (screen edges, standby, quiet hours), **Look and colours** and the **Watch row**.
+- Everything under **Shared by all TVs** (Plex, Frigate, Seerr, Homelab tiles...) is set up once.
+- Each stick is known by Android's device ID, so it keeps its settings even if its IP changes.
+  Rename it or **Forget this TV** from the same bar. They're saved under `tvs:` in `config/ramblebase.yaml`.
+- **Computer / main** is what a computer's browser shows.
+
+---
+
 ## Homelab screen: adding your apps
 
 On the settings page, open **Homelab apps** → **+ Add an app**, pick an app (or search), type its address,

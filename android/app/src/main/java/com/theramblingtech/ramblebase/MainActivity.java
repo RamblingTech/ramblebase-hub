@@ -1,7 +1,9 @@
 package com.theramblingtech.ramblebase;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -46,8 +48,41 @@ public class MainActivity extends Activity {
     private volatile boolean awake = false;
     private final Map<String, String> iconCache = new HashMap<>();
 
+    /**
+     * Android tells us whenever an app is installed or removed (Appstore installs finish in the
+     * background, often after you've already pressed Home). Tell the page so the Watch row updates.
+     */
+    private final BroadcastReceiver appsChanged = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent i) {
+            if (i.getData() != null) {
+                synchronized (iconCache) {
+                    iconCache.remove(i.getData().getSchemeSpecificPart());
+                }
+            }
+            if (pageReady) js("window.rbResume && rbResume()");
+        }
+    };
+
     static String serverUrl(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, DEFAULT_SERVER);
+    }
+
+    /** This stick's permanent ID (Android's device ID), so the server can give each TV its own settings. */
+    static String stickId(Context c) {
+        String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
+        return id == null ? "" : id;
+    }
+
+    /** The stick's name from Fire TV settings (My Fire TV > About), e.g. "Bryan's Fire TV". */
+    static String stickName(Context c) {
+        String n = Settings.Global.getString(c.getContentResolver(), "device_name");
+        return n == null || n.isEmpty() ? android.os.Build.MODEL : n;
+    }
+
+    /** "stick=ID&name=NAME", added to the server addresses the stick asks for. */
+    static String stickQuery(Context c) {
+        return "stick=" + android.net.Uri.encode(stickId(c)) + "&name=" + android.net.Uri.encode(stickName(c));
     }
 
     @Override
@@ -98,7 +133,22 @@ public class MainActivity extends Activity {
         });
 
         if (getIntent().getBooleanExtra("standby", false)) pendingStandby = true;
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        registerReceiver(appsChanged, f);
         loadDashboard();
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            unregisterReceiver(appsChanged);
+        } catch (Exception ignored) {
+        }
+        super.onDestroy();
     }
 
     private void saveServerFromIntent(Intent i) {
@@ -355,6 +405,11 @@ public class MainActivity extends Activity {
                     loadDashboard();
                 }
             });
+        }
+
+        @JavascriptInterface
+        public String stickQuery() {
+            return MainActivity.stickQuery(MainActivity.this);
         }
 
         @JavascriptInterface

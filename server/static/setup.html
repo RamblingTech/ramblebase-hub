@@ -57,6 +57,20 @@
   .places button { display: block; width: 100%; text-align: left; margin-top: 6px; }
   .results span { display: inline-block; margin: 6px 6px 0 0; }
   #pin { max-width: 360px; }
+  /* "Settings for" picker: which TV the per-TV cards are showing */
+  .tvbar { position: sticky; top: 0; z-index: 5; background: var(--card); border: 1px solid var(--green);
+    border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+  .tvbar .row1 { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .tvbar label { margin: 0; color: var(--text); font-weight: 600; }
+  .tvbar select { flex: 1; min-width: 220px; padding: 9px 12px; font: inherit; color: var(--text); background: #0b1410;
+    border: 1px solid var(--line); border-radius: 8px; }
+  .tvbar .help { margin: 8px 0 0; }
+  .tvname { display: flex; gap: 10px; margin-top: 10px; } .tvname input { flex: 1; }
+  .tvtag { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--green); color: #06130c; font-weight: 600; white-space: nowrap; }
+  .shared { font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
+  .sharedtitle { margin: 34px 0 14px; font-size: 22px; }
+  .sharedtitle small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .rowchecks .check { margin-top: 10px; }
   footer { color: var(--muted); font-size: 14px; margin-top: 30px; }
   /* Homelab apps */
   .hub-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -109,7 +123,7 @@
 <div class="wrap">
   <h1>RambleBase settings</h1>
   <p class="lead">Switch on the apps you have, fill in their addresses, press <b>Test</b>, then <b>Save</b>.
-    Anything switched off disappears from the TV. The TV picks up a change within about 2 minutes.
+    Anything switched off disappears from the TV. The TV picks up a change within 5 minutes.
     These settings live in <code>config/ramblebase.yaml</code>, so you can also edit them with nano.</p>
 
   <div id="pinbox" class="card" hidden>
@@ -121,13 +135,41 @@
 
   <div id="cards" hidden>
 
-  <!-- GENERAL -->
-  <div class="card" data-sec="general">
-    <div class="head"><h2>Screen and timers<small>When the camera or clock screen comes up, and when the TV goes dark at night.</small></h2></div>
+  <!-- WHICH TV: per-TV cards below follow this picker; everything else is shared by all TVs -->
+  <div class="tvbar" id="tvbar">
+    <div class="row1">
+      <label for="tv-pick">Settings for</label>
+      <select id="tv-pick"></select>
+    </div>
+    <div class="tvname" id="tv-namebox" hidden>
+      <input id="tv-name" type="text" maxlength="40" aria-label="This TV's name">
+      <button class="small" id="tv-rename">Rename</button>
+      <button class="small x" id="tv-forget">Forget this TV</button>
+    </div>
+    <p class="help" id="tv-help"></p>
+    <div class="msg" id="tv-msg"></div>
+  </div>
+
+  <!-- HOME SCREEN ROWS (per TV) -->
+  <div class="card" data-sec="rows" data-tv="1">
+    <div class="head"><h2>Home screen rows<small>What this TV shows besides the clock, weather and Watch row. Each one also needs its connection set up further down.</small></h2>
+      <span class="tvtag"></span></div>
     <div class="body"><div class="fields">
+      <div class="rowchecks" id="rows-list"></div>
+      <div class="buttons"><button class="primary save">Save</button></div>
+      <div class="msg"></div>
+    </div></div>
+  </div>
+
+  <!-- GENERAL -->
+  <div class="card" data-sec="general" data-tv="1">
+    <div class="head"><h2>Screen and timers<small>When the camera or clock screen comes up, and when the TV goes dark at night.</small></h2>
+      <span class="tvtag"></span></div>
+    <div class="body"><div class="fields">
+      <label class="check" id="g-sbbox"><input type="checkbox" id="g-sb"> Standby: after a while with no remote presses, show the cameras (or a big clock)</label>
       <div class="grid2">
-        <div><label for="g-idle">Minutes with no remote presses before standby</label><input id="g-idle" type="number" min="1" max="240"></div>
-        <div><label for="g-drift">Seconds between burn-in shifts</label><input id="g-drift" type="number" min="10" max="3600"></div>
+        <div id="g-idlebox"><label for="g-idle">Minutes with no remote presses before standby</label><input id="g-idle" type="number" min="1" max="240"></div>
+        <div id="g-driftbox"><label for="g-drift">Seconds between burn-in shifts (all TVs)</label><input id="g-drift" type="number" min="10" max="3600"></div>
       </div>
       <div><label for="g-edges">Screen edges: shrink the picture if your TV cuts off the clock or weather (0 = full size)</label>
         <div class="edges"><input id="g-edges" type="range" min="0" max="10" step="1"><span id="g-edges-v"></span></div></div>
@@ -142,9 +184,12 @@
   </div>
 
   <!-- LOOK AND COLOURS -->
-  <div class="card" data-sec="theme">
-    <div class="head"><h2>Look and colours<small>The TV's accent colour and background. Up/down dots stay green and red so they still mean something.</small></h2></div>
+  <div class="card" data-sec="theme" data-tv="1">
+    <div class="head"><h2>Look and colours<small>The TV's accent colour and background. Up/down dots stay green and red so they still mean something.</small></h2>
+      <span class="tvtag"></span></div>
     <div class="body"><div class="fields">
+      <label class="check" id="th-followbox"><input type="checkbox" id="th-follow"> Use the main colours</label>
+      <div id="th-own">
       <label>Accent colour (selection ring, icons, camera clock)</label>
       <div class="swatches" id="th-acc"></div>
       <label>Background</label>
@@ -158,15 +203,16 @@
           <div class="pv-tile"><span class="pv-icon">⚙</span> Settings</div>
         </div>
       </div>
+      </div>
       <div class="buttons"><button class="primary save">Save</button><button id="th-reset">Back to the original green</button></div>
       <div class="msg"></div>
     </div></div>
   </div>
 
   <!-- WATCH ROW: apps installed on the sticks -->
-  <div class="card" id="appscard">
+  <div class="card" id="appscard" data-tv="1">
     <div class="head"><h2>Watch row<small>The streaming apps on your home screen. Your Fire Sticks report what's installed; switch on the ones you want and set the order.</small></h2>
-      <span class="chip" id="apps-count"></span></div>
+      <span class="chip" id="apps-count"></span><span class="tvtag"></span></div>
     <div class="body">
       <p class="help" id="apps-note"></p>
       <div id="apps-list"></div>
@@ -174,6 +220,9 @@
       <div class="msg" id="apps-msg"></div>
     </div>
   </div>
+
+  <h2 class="sharedtitle">Shared by all TVs<small>Connections and Homelab tiles are set up once here. Each TV's
+    "Home screen rows" card decides whether it shows them.</small></h2>
 
   <!-- HOMELAB APPS (Heimdall-style tiles) -->
   <div class="card" id="hubcard">

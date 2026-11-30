@@ -6,6 +6,11 @@
                     jellyfin: 'jellyfin', tunarr: 'livetv', ups: 'ups' };
 
   function $(s, root) { return (root || document).querySelector(s); }
+
+  // Which TV the per-TV cards are showing ("" = Computer / main). Kept in the address (?tv=...)
+  // so a reload or a bookmark stays on the same TV.
+  var tvId = new URLSearchParams(location.search).get('tv') || '';
+  function tq() { return tvId ? '?tv=' + encodeURIComponent(tvId) : ''; }
   function card(sec) { return $('.card[data-sec="' + sec + '"]'); }
   function pin() { try { return sessionStorage.getItem('rb-pin') || ''; } catch (e) { return ''; } }
 
@@ -66,8 +71,22 @@
   function fill(v, only) {
     view = v;
     function want(sec) { return !only || only === sec; }
-    if (want('theme') && v.theme) { themePick = { accent: v.theme.accent, background: v.theme.background }; drawTheme(); }
+    var isTv = !!v.tv.id;
+    if (!only || only === 'tvname') drawTvBar(v);
+    if (want('rows')) drawRows(v);
+    if (want('theme') && v.theme) {
+      themePick = { accent: v.theme.accent, background: v.theme.background };
+      $('#th-followbox').hidden = !isTv;
+      $('#th-follow').checked = isTv && !v.tv.theme_custom;
+      $('#th-own').hidden = $('#th-follow').checked;
+      drawTheme();
+    }
     if (want('general')) {
+      // Standby on/off is per TV. The burn-in shift is shared, so it's only shown under main.
+      $('#g-sbbox').hidden = !isTv;
+      $('#g-sb').checked = v.general.standby !== false;
+      $('#g-idlebox').hidden = isTv && !$('#g-sb').checked;
+      $('#g-driftbox').hidden = isTv;
       $('#g-idle').value = v.general.idle_minutes;
       $('#g-drift').value = v.general.drift_seconds;
       $('#g-edges').value = v.general.screen_edges || 0;
@@ -110,6 +129,75 @@
       if (want(c.getAttribute('data-sec'))) delete c.dataset.dirty;
     });
   }
+
+  /* ---------- Settings for: which TV ---------- */
+  function ago(t) {
+    if (!t) return 'not seen yet';
+    var m = Math.round((Date.now() / 1000 - t) / 60);
+    return m < 2 ? 'on now' : m < 60 ? 'seen ' + m + ' min ago' : m < 2880 ? 'seen ' + Math.round(m / 60) + ' h ago'
+      : 'seen ' + Math.round(m / 1440) + ' days ago';
+  }
+  function drawTvBar(v) {
+    var sel = $('#tv-pick');
+    sel.innerHTML = '';
+    var main = document.createElement('option');
+    main.value = ''; main.textContent = 'Computer / main (a browser, or older stick apps)';
+    sel.appendChild(main);
+    v.tvs.forEach(function (t) {
+      var o = document.createElement('option');
+      o.value = t.id;
+      o.textContent = t.name + ' · ' + ago(t.seen) + (t.ip ? ' · ' + t.ip : '');
+      sel.appendChild(o);
+    });
+    sel.value = v.tv.id;
+    $('#tv-namebox').hidden = !v.tv.id;
+    $('#tv-name').value = v.tv.id ? v.tv.name : '';
+    $('#tv-help').textContent = v.tv.id
+      ? 'The cards marked "' + v.tv.name + '" are just for this TV. Everything under "Shared by all TVs" is the same on every TV.'
+      : (v.tvs.length ? 'Pick a TV to set it up. ' : 'No Fire Stick has connected yet. When one does, it appears here, starting blank. ') +
+        'These main settings are what a computer\'s browser shows.';
+    document.querySelectorAll('.tvtag').forEach(function (t) { t.textContent = v.tv.name; });
+    $('.card[data-sec="rows"]').hidden = !v.tv.id;
+  }
+  function drawRows(v) {
+    var box = $('#rows-list');
+    box.innerHTML = '';
+    Object.keys(v.row_names).forEach(function (k) {
+      var lab = document.createElement('label'); lab.className = 'check';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.row = k; cb.checked = !!v.tv.rows[k];
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + v.row_names[k]));
+      box.appendChild(lab);
+    });
+  }
+  function anyDirty() { return !!document.querySelector('.card[data-dirty]'); }
+  function switchTv(id) {
+    if (anyDirty() && !confirm('You have changes you haven\'t saved. Switch TV anyway and lose them?')) {
+      $('#tv-pick').value = tvId; return;
+    }
+    tvId = id;
+    history.replaceState(null, '', location.pathname + tq());
+    document.querySelectorAll('.card[data-dirty]').forEach(function (c) { delete c.dataset.dirty; });
+    document.querySelectorAll('.card .msg').forEach(function (m) { m.textContent = ''; m.className = 'msg'; });
+    load();
+    loadApps();
+  }
+  $('#tv-pick').addEventListener('change', function () { switchTv($('#tv-pick').value); });
+  $('#tv-rename').addEventListener('click', function () {
+    api('POST', '/api/setup' + tq(), { tvname: { name: $('#tv-name').value } }).then(function (v) {
+      fill(v, 'tvname');
+      hubMsg('#tv-msg', 'Renamed.', true);
+    }).catch(function (e) { hubMsg('#tv-msg', e.message, false); });
+  });
+  $('#tv-forget').addEventListener('click', function () {
+    if (!confirm('Forget "' + view.tv.name + '"? Its settings are deleted. If the stick connects again it starts blank.')) return;
+    api('DELETE', '/api/setup/tvs/' + encodeURIComponent(tvId)).then(function () { switchTv(''); })
+      .catch(function (e) { hubMsg('#tv-msg', e.message, false); });
+  });
+  $('#g-sb').addEventListener('change', function () { $('#g-idlebox').hidden = !$('#g-sb').checked; });
+  $('#th-follow').addEventListener('change', function () {
+    $('#th-own').hidden = $('#th-follow').checked;
+    if ($('#th-follow').checked) { themePick = { accent: view.main_theme.accent, background: view.main_theme.background }; drawTheme(); }
+  });
 
   /* ---------- Look and colours ---------- */
   var themePick = { accent: RBTheme.DEFAULT.accent, background: RBTheme.DEFAULT.background };
@@ -156,11 +244,12 @@
   });
 
   function load() {
-    api('GET', '/api/setup').then(function (v) {
+    api('GET', '/api/setup' + tq()).then(function (v) {
       $('#pinbox').hidden = true;
       $('#cards').hidden = false;
       fill(v);
     }).catch(function (e) {
+      if (tvId && /any more/.test(e.message)) { tvId = ''; history.replaceState(null, '', location.pathname); return load(); }
       if (e.message !== 'PIN needed') document.querySelector('.lead').textContent = "Couldn't load the settings: " + e.message;
     });
   }
@@ -170,9 +259,13 @@
     var on = $('.on', card(sec));
     var enabled = on ? on.checked : true;
     switch (sec) {
-      case 'theme': return { accent: themePick.accent, background: themePick.background };
+      case 'theme': return { accent: themePick.accent, background: themePick.background,
+                             follow_main: !!tvId && $('#th-follow').checked };
+      case 'rows': var r = {};
+        document.querySelectorAll('#rows-list input').forEach(function (cb) { r[cb.dataset.row] = cb.checked; });
+        return r;
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,
-                               screen_edges: $('#g-edges').value,
+                               screen_edges: $('#g-edges').value, standby: $('#g-sb').checked,
                                quiet_enabled: $('#g-qon').checked, quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
       case 'location': return { enabled: enabled, name: $('#l-name').value, lat: $('#l-lat').value, lon: $('#l-lon').value };
       case 'frigate': return { enabled: enabled, url: $('#f-url').value, standby_stream: $('#f-stream').value,
@@ -191,7 +284,7 @@
     body[sec] = read(sec);
     var btn = $('.save', card(sec));
     if (btn) btn.disabled = true;
-    return api('POST', '/api/setup', body).then(function (v) {
+    return api('POST', '/api/setup' + tq(), body).then(function (v) {
       fill(v, sec);
       if (!quiet) {
         var ready = sec === 'general' || !body[sec].enabled || v.ready[READY_KEY[sec]];
@@ -509,14 +602,16 @@
   /* ---------- Watch row (apps installed on the sticks) ---------- */
   var appItems = [];
   function loadApps() {
-    return api('GET', '/api/setup/apps').then(function (r) {
+    return api('GET', '/api/setup/apps' + tq()).then(function (r) {
       appItems = r.items;
       var n = r.sticks.length;
-      $('#apps-note').textContent = n
-        ? 'Apps reported by ' + n + ' stick' + (n === 1 ? '' : 's') + '. Tick the ones to show; ↑ ↓ sets the order. ' +
-          'The web address is what opens when you click the tile on a computer.'
-        : 'No stick has reported its apps yet. Open RambleBase on a Fire Stick (stick app 1.9 or newer) and its ' +
-          'apps appear here. Until then you can still reorder and switch off what\'s already in the row.';
+      $('#apps-note').textContent = r.tv
+        ? (n ? 'The apps installed on this TV. Tick the ones to show; ↑ ↓ sets the order. Apps you install from ' +
+               'the Appstore (the "+ Get apps" tile) are added by themselves.'
+             : 'This TV hasn\'t sent its app list yet. Open RambleBase on it and its apps appear here.')
+        : (n ? 'The Watch row a computer\'s browser shows. Apps from every stick are listed. ' +
+               'The web address is what opens when you click the tile on a computer.'
+             : 'No stick has reported its apps yet. Open RambleBase on a Fire Stick and its apps appear here.');
       drawApps();
     }).catch(function (e) { hubMsg('#apps-msg', e.message, false); });
   }
@@ -580,9 +675,9 @@
     var b = $('#apps-save'); b.disabled = true;
     var apps = appItems.filter(function (a) { return a.shown; })
       .map(function (a) { return { name: a.name, package: a.package, web: (a.web || '').trim() }; });
-    api('POST', '/api/setup/apps', { apps: apps }).then(function () {
+    api('POST', '/api/setup/apps' + tq(), { apps: apps }).then(function () {
       delete $('#appscard').dataset.dirty;
-      hubMsg('#apps-msg', 'Saved. The TV shows the new Watch row within about 2 minutes.', true);
+      hubMsg('#apps-msg', 'Saved. The TV shows the new Watch row within 5 minutes.', true);
       return loadApps();
     }).catch(function (e) { hubMsg('#apps-msg', e.message, false); })
       .then(function () { b.disabled = false; });
