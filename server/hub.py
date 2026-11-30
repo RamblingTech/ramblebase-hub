@@ -333,6 +333,12 @@ async def detail_truenas(item: dict) -> list:
 STATS = {"proxmox": (fetch_proxmox, detail_proxmox), "truenas": (fetch_truenas, detail_truenas)}
 
 
+def register(fetchers: dict, details: dict):
+    """hub_apps.py adds its apps here (kept separate so this file stays readable)."""
+    for app_id, fn in fetchers.items():
+        STATS[app_id] = (fn, details.get(app_id))
+
+
 def _explain(e: Exception, url: str) -> str:
     if isinstance(e, (PermissionError, ValueError)):
         return str(e)
@@ -349,7 +355,10 @@ async def card(item: dict, sec: dict | None = None) -> dict:
     """The tile's live status. sec = keys typed on the settings page but not saved yet (for Test)."""
     try:
         if item["app"] in STATS:
-            return await STATS[item["app"]][0](item, sec)
+            c = await STATS[item["app"]][0](item, sec)
+            c.setdefault("detail", STATS[item["app"]][1] is not None)
+            c.setdefault("lines", [])
+            return c
         up = await probe(item["url"])
         return {"status": "good" if up else "bad", "big": "Up" if up else "Down", "lines": [], "detail": False}
     except Exception as e:
@@ -358,6 +367,6 @@ async def card(item: dict, sec: dict | None = None) -> dict:
 
 
 async def detail(item: dict) -> list:
-    if item["app"] not in STATS:
+    if item["app"] not in STATS or not STATS[item["app"]][1]:
         return []
     return await STATS[item["app"]][1](item)

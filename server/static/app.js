@@ -481,13 +481,28 @@
     top.appendChild(el('div', 'lab-name', t.name));
     top.appendChild(el('span', 'dot ' + t.status));
     b.appendChild(top);
-    b.appendChild(el('div', 'lab-big', t.big));
-    (t.lines || []).slice(0, 2).forEach(function (l) { b.appendChild(el('div', 'lab-line', l)); });
+    if (t.stats && t.stats.length) {
+      // Heimdall-style: small labels with their numbers underneath, side by side.
+      var st = el('div', 'lab-stats n' + Math.min(t.stats.length, 4));
+      st.style.gridTemplateColumns = 'repeat(' + Math.min(t.stats.length, 4) + ', minmax(0, 1fr))';
+      t.stats.slice(0, 4).forEach(function (x) {
+        var cell = el('div', 'lab-stat');
+        cell.appendChild(el('div', 'lab-stat-label', x.label));
+        cell.appendChild(el('div', 'lab-stat-value', x.value));
+        st.appendChild(cell);
+      });
+      b.appendChild(st);
+      (t.lines || []).slice(0, 1).forEach(function (l) { b.appendChild(el('div', 'lab-line', l)); });
+    } else {
+      b.appendChild(el('div', 'lab-big', t.big || ''));
+      (t.lines || []).slice(0, 2).forEach(function (l) { b.appendChild(el('div', 'lab-line', l)); });
+    }
     b.addEventListener('click', function () {
       labFocusId = t.id;
       if (t.detail) openLabDetail(t.id);
       else if (!N && t.url) window.open(t.url, '_blank');     // in a PC browser: open the app, like Heimdall
-      else toast(t.name + ': ' + t.big + (t.lines && t.lines[0] ? ' · ' + t.lines[0] : ''), t.status === 'bad');
+      else toast(t.name + ': ' + (t.big || (t.stats || []).map(function (x) { return x.label + ' ' + x.value; }).join(' · '))
+                 + (t.lines && t.lines[0] ? ' · ' + t.lines[0] : ''), t.status === 'bad');
     });
     return b;
   }

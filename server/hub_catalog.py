@@ -180,6 +180,68 @@ CATALOG = [
         "Anything with a web page: give it a name and its address."),
 ]
 
+# ---------- apps with live stats (see hub_apps.py): what each one asks for ----------
+
+def KEY(label: str, help: str) -> Field:
+    return Field("api_key", label, "password", help=help)
+
+
+def USERPASS(help: str = "") -> list:
+    return [Field("username", "Username"), Field("password", "Password", "password", help=help)]
+
+
+ARR_KEY = KEY("API key", "In the app: Settings > General > API Key.")
+LIVE = {
+    "sonarr": ([ARR_KEY], "Missing episodes, download queue, and health warnings."),
+    "radarr": ([ARR_KEY], "Missing movies, download queue, and health warnings."),
+    "lidarr": ([ARR_KEY], "Missing albums, download queue, and health warnings."),
+    "readarr": ([ARR_KEY], "Missing books, download queue, and health warnings."),
+    "prowlarr": ([ARR_KEY], "Indexers enabled and failing."),
+    "bazarr": ([ARR_KEY], "Episodes and movies still wanting subtitles."),
+    "adguard": (USERPASS("The username and password you log in to AdGuard Home with."), "Queries, blocked, and blocked %."),
+    "pihole": ([Field("password", "Password", "password",
+                      help="Pi-hole 6: your web password, or an app password (Settings > Web interface / API). "
+                           "Pi-hole 5: the API token (Settings > API). Leave blank if Pi-hole has no password.")],
+               "Queries, blocked, and blocked %. Works with Pi-hole 5 and 6."),
+    "technitium": ([KEY("API token", "Administration > Sessions > Create Token.")], "Queries and blocked today."),
+    "qbittorrent": (USERPASS("Your qBittorrent Web UI login. Leave blank if this server is on its bypass list."),
+                    "Leeching, seeding, and speeds."),
+    "transmission": (USERPASS("Only if you set a username and password in Transmission."), "Active torrents and speeds."),
+    "sabnzbd": ([KEY("API key", "Config > General > Security > API Key.")], "Queue, speed, and time left."),
+    "plex": ([KEY("Plex token", "Open any movie in Plex's web page > ... > Get Info > View XML, and paste the whole "
+                                "address from the address bar. RambleBase picks out the token.")],
+             "Movies, TV shows, and what's playing now."),
+    "jellyfin": ([KEY("API key", "Dashboard > API Keys > +.")], "Movies, shows, episodes, and what's playing."),
+    "emby": ([KEY("API key", "Settings > Advanced > API Keys > New API Key.")], "Movies, shows, episodes, and what's playing."),
+    "tautulli": ([KEY("API key", "Settings > Web Interface > API key.")], "Streams, transcodes, and bandwidth."),
+    "seerr": ([KEY("API key", "Settings > General > API Key.")], "Requests pending, processing, available, and open issues."),
+    "jellyseerr": ([KEY("API key", "Settings > General > API Key.")], "Requests pending, processing, available, and open issues."),
+    "immich": ([KEY("API key", "From an admin account: Account Settings > API Keys > New API Key.")],
+               "Photos, videos, and storage used."),
+    "uptimekuma": ([KEY("API key", "Settings > API Keys > Add API Key.")], "Monitors up and down, with a details page."),
+    "glances": ([], "CPU, RAM and swap for the machine Glances runs on (start it with glances -w)."),
+    "scrutiny": ([], "Disks, any failing, and the hottest temperature."),
+    "portainer": ([KEY("Access token", "My account (top right) > Access tokens > Add access token."), SSL_FIELD],
+                  "Containers running, stopped, and unhealthy."),
+    "homeassistant": ([KEY("Long-lived access token", "Your profile (bottom left) > Security > Long-lived access tokens > Create token."),
+                       Field("entities", "Entities to show (optional, up to 4, comma-separated)",
+                             placeholder="sensor.living_room_temperature, lock.front_door",
+                             help="Their names and values appear on the tile. Leave blank for a count of everything.")],
+                      "Up to 4 of your sensors, switches or locks, or a count of everything."),
+    "frigate": ([], "Cameras streaming, detector speed, and uptime."),
+    "unifi": ([KEY("API key", "UniFi Network > Settings > Control Plane > Integrations > Create API Key "
+                              "(UniFi Network 9 or newer)."),
+               Field("site", "Site name (optional)", placeholder="Default"), SSL_FIELD],
+              "Devices online and clients connected."),
+    "octoprint": ([KEY("API key", "Settings > Application Keys (or Settings > API).")], "Print progress, time left, temperatures."),
+    "mainsail": ([], "Print state, progress and temperatures (via Moonraker, no key needed)."),
+    "fluidd": ([], "Print state, progress and temperatures (via Moonraker, no key needed)."),
+}
+for _a in CATALOG:
+    if _a.id in LIVE:
+        _a.stats = True
+        _a.fields, _a.help = LIVE[_a.id]
+
 BY_ID = {a.id: a for a in CATALOG}
 
 

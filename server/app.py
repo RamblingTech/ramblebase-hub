@@ -17,10 +17,13 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 import hub
+import hub_apps
 import hub_catalog
 import settings
 from settings import (CONFIG_PATH, features, jellyfin_url, load_config, plex_url, secret, status_servers,
                       switched_on, tunarr_url)
+
+hub.register(hub_apps.APPS, hub_apps.DETAILS)
 
 APK_PATH = Path(os.environ.get("RAMBLEBASE_APK", "/apk/ramblebase.apk"))
 SETUP_PIN = os.environ.get("SETUP_PIN", "").strip()
@@ -981,8 +984,8 @@ async def api_setup_hub_test(request: Request):
         return {"ok": c["status"] == "good",
                 "message": "It answered. The tile will show it as up." if c["status"] == "good"
                 else "Nothing answered at that address. Check the IP and port."}
-    return {"ok": c["status"] != "bad" or c["big"] != "Can't connect",
-            "message": f"Works: {c['big']} · " + " · ".join(c.get("lines") or [])}
+    shown = [c["big"]] if c.get("big") else [f"{x['label']} {x['value']}" for x in c.get("stats") or []]
+    return {"ok": True, "message": "Works: " + " · ".join(shown + (c.get("lines") or []))}
 
 
 @app.post("/api/setup/hub/{item_id}/move")

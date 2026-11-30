@@ -178,7 +178,7 @@ body:not(.on-home) .bg-layer { display: none; }
 /* ---------- Homelab screen ---------- */
 .lab-sum { font-size: 28px; color: var(--muted); }
 .lab-cat { font-size: 26px; font-weight: 500; color: var(--muted); margin: 26px 0 14px; }
-.lab-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
+.lab-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; }
 .lab-card { height: 214px; border-radius: 18px; border: 0; background: var(--panel); color: var(--text);
   text-align: left; padding: 22px 24px; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
   transition: transform .12s, box-shadow .12s; min-width: 0; }
@@ -209,3 +209,9 @@ body:not(.on-home) .bg-layer { display: none; }
 .lab-table tr.f:focus { transform: none; box-shadow: none; background: #1b3126; }
 .lab-table tr.off td { color: var(--muted); }
 .labd-open { font-size: 22px; padding: 10px 20px; border-radius: 12px; border: 0; background: var(--panel); color: var(--text); cursor: pointer; }
+.lab-stats { display: grid; gap: 12px; margin-top: 14px; }
+.lab-stat { min-width: 0; }
+.lab-stat-label { font-size: 17px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab-stat-value { font-size: 32px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab-stats.n4 .lab-stat-value { font-size: 26px; }

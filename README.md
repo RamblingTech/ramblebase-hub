@@ -11,8 +11,10 @@ A Fire TV home screen that's actually yours, served from your own homelab.
 - **Your own Live TV channels** with a TV guide (Tunarr).
 - **Plex and Jellyfin rows:** Continue Watching and Recently Added.
 - **A Homelab screen, like Heimdall:** pick from about 100 homelab apps and each becomes a tile with its
-  icon and an up/down check. **Proxmox** and **TrueNAS** also show live numbers (VMs running, CPU, RAM,
-  pool health, space, alerts), with a details page for each.
+  icon and an up/down check. About 30 of them also show live numbers, Heimdall-style: Proxmox, TrueNAS,
+  Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Bazarr, AdGuard, Pi-hole, Technitium, qBittorrent,
+  Transmission, SABnzbd, Plex, Jellyfin, Emby, Tautulli, Seerr, Jellyseerr, Immich, Uptime Kuma, Glances,
+  Scrutiny, Portainer, Home Assistant, Frigate, UniFi, OctoPrint and Klipper (Mainsail/Fluidd).
 - **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
 - **One-command updates.** Run `./scripts/update.sh` and every TV picks up the new version, no reinstalling.
 
@@ -159,7 +161,8 @@ off Amazon's screensaver. Run it again any time to repair a stick.
 ## Homelab screen: adding your apps
 
 On the settings page, open **Homelab apps** → **+ Add an app**, pick an app (or search), type its address,
-press **Test**, then **Save**. On the TV, open the **Homelab** tile. In a PC browser, clicking a tile opens
+press **Test**, then **Save**. Apps with live stats ask for what they need (an API key, or a username and
+password) and say where to find it. On the TV, open the **Homelab** tile. In a PC browser, clicking a tile opens
 that app, like Heimdall.
 
 **Proxmox (live stats), read-only token:**
