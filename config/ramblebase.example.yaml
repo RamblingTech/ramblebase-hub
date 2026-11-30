@@ -18,6 +18,10 @@ quiet_hours:
   start: "23:00"
   end: "06:00"
 
+# Screen edges: if your TV cuts off the clock or weather (overscan), shrink the picture.
+# 0 = full size, up to 10 (each step is about 2% smaller). Try 3 first.
+screen_edges: 0
+
 # Burn-in protection: how often (seconds) the standby picture and clock move.
 drift_seconds: 120
 

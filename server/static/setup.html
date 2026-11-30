@@ -44,6 +44,7 @@
   .grid3 { display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
   .check { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 15px; margin-top: 14px; cursor: pointer; }
   .check input { width: 18px; height: 18px; accent-color: var(--green); }
+  .edges { display: flex; gap: 14px; align-items: center; } .edges input { flex: 1; accent-color: var(--green); } .edges span { min-width: 110px; color: var(--muted); font-size: 14px; }
   .buttons { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
   button { font: inherit; border-radius: 8px; padding: 9px 18px; cursor: pointer; border: 1px solid var(--line); background: #1b2e25; color: var(--text); }
   button.primary { background: var(--green); border-color: var(--green); color: #06130c; font-weight: 600; }
@@ -128,6 +129,8 @@
         <div><label for="g-idle">Minutes with no remote presses before standby</label><input id="g-idle" type="number" min="1" max="240"></div>
         <div><label for="g-drift">Seconds between burn-in shifts</label><input id="g-drift" type="number" min="10" max="3600"></div>
       </div>
+      <div><label for="g-edges">Screen edges: shrink the picture if your TV cuts off the clock or weather (0 = full size)</label>
+        <div class="edges"><input id="g-edges" type="range" min="0" max="10" step="1"><span id="g-edges-v"></span></div></div>
       <label class="check"><input type="checkbox" id="g-qon"> Quiet hours: the screen goes dark at night and the stick is allowed to sleep</label>
       <div class="grid2" id="g-qtimes">
         <div><label for="g-qs">Quiet hours start</label><input id="g-qs" type="time"></div>

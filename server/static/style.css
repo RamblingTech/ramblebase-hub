@@ -22,6 +22,7 @@ html, body {
   background: var(--bg); color: var(--text);
   font-family: "Roboto", "Segoe UI", Arial, sans-serif;
 }
+body { transform-origin: 50% 50%; }   /* Screen edges setting shrinks the page around its centre */
 button { font: inherit; color: inherit; }
 .view { display: none; position: absolute; inset: 0; padding: 60px 90px; overflow-y: auto; scrollbar-width: none; }
 .view::-webkit-scrollbar { display: none; }

@@ -241,6 +241,9 @@ Amazon's home screen comes straight back.
 
 ## Troubleshooting — The Common Snags
 
+- **The clock or weather is cut off at the top or edges** → your TV is zooming in (overscan). First look in the
+  TV's own menu or remote for a picture size called **Dot by Dot**, **Just Scan**, **Full Pixel** or **Native**. If it has
+  none, open the settings page → **Screen and timers** → slide **Screen edges** to 3, save, and go up until it fits.
 - **"RambleBase doesn't know where its server is yet"** on the TV → run step 7 again.
   If it says it couldn't work out the server's address, add `SERVER_URL=http://SERVER-IP:8088/` to `.env`.
 - **"RambleBase can't reach the server"** → the container is down. `docker compose ps`, then press

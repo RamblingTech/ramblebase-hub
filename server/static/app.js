@@ -998,7 +998,10 @@
     return getJSON('/api/config').then(function (c) {
       var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
       cfg = c;
-      if (window.RBTheme) RBTheme.apply(c.theme);   // your colours from Look and colours
+      if (window.RBTheme) RBTheme.apply(c.theme);
+      // Screen edges: older TVs zoom in and cut off the edges (overscan). Shrink the whole page to fit.
+      var edge = Math.max(0, Math.min(10, +c.screen_edges || 0));
+      document.body.style.transform = edge ? 'scale(' + (1 - edge / 50) + ')' : '';   // your colours from Look and colours
       if (appsChanged) renderApps();
       applyFeatures();
     });
