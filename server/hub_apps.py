@@ -454,6 +454,16 @@ async def fetch_opnsense(item, sec=None):
             "stats": stats, "lines": lines}
 
 
+def _short_uptime(u) -> str:
+    """'12 Days 03 Hours 10 Minutes' (or seconds) -> '12d 3h'."""
+    if isinstance(u, (int, float)):
+        return hub._uptime(u)
+    parts = dict((unit[0].lower(), int(n)) for n, unit in re.findall(r"(\d+)\s*(day|hour|min)", str(u), re.I))
+    if not parts:
+        return str(u or "?")
+    return f"{parts['d']}d {parts.get('h', 0)}h" if parts.get("d") else f"{parts.get('h', 0)}h {parts.get('m', 0)}m"
+
+
 async def fetch_pfsense(item, sec=None):
     key = _s(item, sec, "api_key")
     _need(key, "API key from the REST API package (System > REST API > Keys)")
@@ -467,8 +477,7 @@ async def fetch_pfsense(item, sec=None):
     cpu, mem = round(float(st.get("cpu_usage") or 0)), round(float(st.get("mem_usage") or 0))
     return {"status": "bad" if len(online) < len(gws) else "warn" if cpu >= 90 or mem >= 90 else "good",
             "stats": [S("CPU", f"{cpu}%"), S("RAM", f"{mem}%"), S("Gateways", f"{len(online)} / {len(gws)}"),
-                      S("Up for", hub._uptime(st.get("uptime")) if isinstance(st.get("uptime"), (int, float))
-                        else str(st.get("uptime") or "?").split(",")[0])],
+                      S("Up for", _short_uptime(st.get("uptime")))],
             "lines": [f"Down: {', '.join(g.get('name', '') for g in gws if g not in online)}"] if len(online) < len(gws) else []}
 
 
