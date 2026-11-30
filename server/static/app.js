@@ -1384,13 +1384,22 @@
   }).catch(function () {
     $('#clock').textContent = 'Server unreachable';
   });
-  setInterval(function () { if (current === 'home') { loadConfig().catch(function () {}); refreshHome(); } }, 300000);
-
-  /* Reload the page when the dashboard on the server has been updated. */
-  var myVersion = null;
+  /* Updates. Nothing on the home screen refreshes itself on a timer any more:
+     - Push (settings page): this screen quietly picks up its new settings, without reloading the page.
+     - A new version of RambleBase (./scripts/update.sh): the page reloads once to load it.
+     The check itself is one tiny request every 10 seconds and never redraws anything. */
+  var myVersion = null, myPush = null;
+  function pushed() {
+    loadConfig().then(function () {
+      if (current === 'home') refreshHome();
+      else if (current === 'lab') loadLab(false);
+      loadBackgrounds();
+    }).catch(function () {});
+  }
   function checkVersion() {
-    getJSON('/api/version').then(function (v) {
-      if (myVersion === null) { myVersion = v.version; return; }
+    getJSON('/api/version' + STICK).then(function (v) {
+      if (myVersion === null) { myVersion = v.version; myPush = v.push; return; }
+      if (v.push !== myPush) { myPush = v.push; pushed(); }
       if (v.version === myVersion) return;
       // Never interrupt someone watching Live TV or typing a request; wait until they're back home.
       if (current !== 'home' && current !== 'standby') return;
@@ -1401,5 +1410,5 @@
     }).catch(function () {});
   }
   checkVersion();
-  setInterval(checkVersion, 120000);
+  setInterval(checkVersion, 10000);
 })();

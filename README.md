@@ -191,6 +191,9 @@ Every Fire Stick gets its own settings. Put all their IPs in `STICKS=` (comma-se
 - Each stick is known by Android's device ID, so it keeps its settings even if its IP changes.
   Rename it or **Forget this TV** from the same bar. They're saved under `tvs:` in `config/ramblebase.yaml`.
 - **Computer / main** is what a computer's browser shows.
+- **Push:** a TV only picks up saved changes when you press **Push to this TV** (or **Push to every screen** under
+  Computer / main) at the top of the settings page. It updates within about 10 seconds, without reloading, so
+  a TV never flashes or redraws itself while you're still making changes.
 - **See this TV's screen** (next to the TV's name) opens the home screen in your browser exactly as that TV
   shows it: its rows, order, apps, colours and photos. Handy for setting up a TV from your desk.
 
@@ -255,7 +258,7 @@ Person pop-ups also need Frigate's object detection switched on (`detect: enable
 cd ~/ramblebase-hub && ./scripts/update.sh
 ```
 
-It downloads any changes, rebuilds the server (the TVs reload themselves within about 2 minutes), and
+It downloads any changes, rebuilds the server (the TVs reload themselves within about 10 seconds), and
 only if the stick app changed, rebuilds it and installs it on your sticks. If nothing changed it says
 so and does nothing.
 

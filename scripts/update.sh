@@ -3,7 +3,7 @@
 #   ./scripts/update.sh
 #
 # 1. Downloads any changes from GitHub.
-# 2. Rebuilds and restarts the server. The TVs reload themselves within about 2 minutes.
+# 2. Rebuilds and restarts the server. The TVs reload themselves within about 10 seconds.
 # 3. Only if the stick app changed: builds the new app and installs it on every stick in STICKS.
 #
 # ./scripts/update.sh --force  rebuilds and reinstalls everything even if nothing changed.

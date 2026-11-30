@@ -2072,15 +2072,28 @@ async def apk():
                         filename="ramblebase.apk", headers={"Cache-Control": "no-store"})
 
 
+# Settings changes reach a TV only when you press Push on the settings page, so a TV never redraws
+# itself while you're still clicking around. "push" is the time of the last push for this TV (or all).
+_push: dict = {"all": 0.0}
+
+
 @app.get("/api/version")
-async def api_version():
-    # Changes whenever any dashboard file changes, so the TV knows to reload.
-    # Also changes when the settings change, so a switch flipped on /setup shows up within 2 minutes.
+async def api_version(stick: str = ""):
+    """version: changes when the dashboard's own files change (after an update), and the TV reloads.
+    push: changes when Push is pressed for this TV, and the TV quietly picks up its new settings."""
     stamp = max(f.stat().st_mtime for f in STATIC.rglob("*") if f.is_file())
-    for f in (CONFIG_PATH, settings.SECRETS_PATH):
-        if f.exists():
-            stamp = max(stamp, f.stat().st_mtime)
-    return {"version": str(int(stamp))}
+    sid = tvs.clean_id(stick)
+    return {"version": str(int(stamp)), "push": str(max(_push["all"], _push.get(sid, 0.0) if sid else 0.0))}
+
+
+@app.post("/api/setup/push")
+async def api_setup_push(request: Request):
+    """Send the saved settings to one TV (?tv=ID), or to every TV and browser (no tv)."""
+    _check_pin(request)
+    tid = _tv_arg(request)
+    _push[tid or "all"] = time.time()
+    _cache.clear()
+    return {"ok": True}
 
 
 @app.get("/healthz")

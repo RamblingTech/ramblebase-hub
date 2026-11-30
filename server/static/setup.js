@@ -141,6 +141,7 @@
     });
     sel.value = v.tv.id;
     $('#tv-namebox').hidden = !v.tv.id;
+    $('#push').innerHTML = '&#10227; ' + (v.tv.id ? 'Push to this TV' : 'Push to every screen');
     $('#tv-name').value = v.tv.id ? v.tv.name : '';
     $('#tv-view').href = '/?tv=' + encodeURIComponent(v.tv.id);   // the home screen as that TV shows it
     $('#tv-help').textContent = v.tv.id
@@ -220,6 +221,20 @@
     });
   }
   $('#save-all').addEventListener('click', saveAll);
+
+  /* Push: TVs only pick up saved changes when you press this, so they never redraw while you're editing. */
+  function pushReady() { $('#push').classList.add('ready'); }
+  $('#push').addEventListener('click', function () {
+    var go = function () {
+      return api('POST', '/api/setup/push' + tq()).then(function () {
+        $('#push').classList.remove('ready');
+        hubMsg('#tv-msg', (tvId ? view.tv.name : 'Every screen') + ' is updating now (within about 10 seconds).', true);
+      });
+    };
+    // Unsaved changes? Save them first, so what's pushed is what's on the page.
+    (anyDirty() || nameChanged() ? saveAll().then(function (ok) { if (ok) return go(); }) : go())
+      .catch(function (e) { hubMsg('#tv-msg', e.message, false); });
+  });
   $('#tv-name').addEventListener('input', refreshSaveAll);
 
   function switchTv(id) {
@@ -343,6 +358,7 @@
     if (btn) btn.disabled = true;
     return api('POST', '/api/setup' + tq(), body).then(function (v) {
       fill(v, sec);
+      pushReady();
       if (!quiet) {
         var ready = !READY_KEY[sec] || !body[sec].enabled || v.ready[READY_KEY[sec]];
         msg(sec, ready ? 'Saved.' : 'Saved, but it still needs its town before it shows on the TV.', ready);
@@ -481,13 +497,13 @@
   }
 
   function moveHub(id, dir) {
-    api('POST', '/api/setup/hub/' + id + '/move', { dir: dir }).then(loadHub)
+    api('POST', '/api/setup/hub/' + id + '/move', { dir: dir }).then(function () { pushReady(); return loadHub(); })
       .catch(function (e) { hubMsg('#hub-msg', e.message, false); });
   }
   function removeHub(it) {
     if (!confirm('Remove ' + it.name + ' from the Homelab screen?')) return;
     api('DELETE', '/api/setup/hub/' + it.id).then(function () {
-      hubMsg('#hub-msg', it.name + ' removed.', true); return loadHub();
+      hubMsg('#hub-msg', it.name + ' removed.', true); pushReady(); return loadHub();
     }).catch(function (e) { hubMsg('#hub-msg', e.message, false); });
   }
 
@@ -592,7 +608,8 @@
     api('POST', '/api/setup/hub', readHubForm()).then(function () {
       delete $('#hubcard').dataset.dirty;
       $('#hub-form').hidden = true;
-      hubMsg('#hub-msg', name + ' saved. The TV picks it up within 5 minutes.', true);
+      hubMsg('#hub-msg', name + ' saved. Press Push at the top to send it to your screens.', true);
+      pushReady();
       return loadHub();
     }).catch(function (e) { hubMsg('#hf-msg', e.message, false); })
       .then(function () { b.disabled = false; });
@@ -805,7 +822,8 @@
       .map(function (a) { return { name: a.name, package: a.package, web: (a.web || '').trim() }; });
     return api('POST', '/api/setup/apps' + tq(), { apps: apps }).then(function () {
       delete $('#appscard').dataset.dirty;
-      hubMsg('#apps-msg', 'Saved. The TV shows the new Watch row within 5 minutes.', true);
+      hubMsg('#apps-msg', 'Saved. Press Push at the top to send it to the TV.', true);
+      pushReady();
       refreshSaveAll();
       return loadApps();
     }).catch(function (e) { hubMsg('#apps-msg', e.message, false); })
@@ -829,7 +847,7 @@
         del.addEventListener('click', function () {
           if (!confirm('Delete ' + name + '?')) return;
           api('DELETE', '/api/setup/backgrounds/' + name.split('/').map(encodeURIComponent).join('/'))
-            .then(loadBgs).catch(function (e) { hubMsg('#bg-msg', e.message, false); });
+            .then(function () { pushReady(); return loadBgs(); }).catch(function (e) { hubMsg('#bg-msg', e.message, false); });
         });
         var cap = document.createElement('span'); cap.textContent = name;
         it.appendChild(img); it.appendChild(del); it.appendChild(cap);
@@ -856,9 +874,10 @@
       });
     }, Promise.resolve()).then(function () {
       hubMsg('#bg-msg', failed.length ? (done ? done + ' added. ' : '') + failed.join(' ')
-        : done + ' photo' + (done === 1 ? '' : 's') + ' added. ' + (tvId ? 'This TV' : 'A browser') + ' shows them from its next change (every 5 minutes).',
+        : done + ' photo' + (done === 1 ? '' : 's') + ' added. Press Push at the top to send them to the screen.',
         !failed.length);
       $('#bg-file').value = '';
+      if (done) pushReady();
       loadBgs();
     });
   }
