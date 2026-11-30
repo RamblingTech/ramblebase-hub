@@ -220,11 +220,13 @@
   function rename() {
     return api('POST', '/api/setup' + tq(), { tvname: { name: $('#tv-name').value } }).then(function (v) {
       fill(v, 'tvname');
-      hubMsg('#tv-msg', 'Renamed.', true);
+      hubMsg('#tv-msg', 'Name saved.', true);
       refreshSaveAll();
     }).catch(function (e) { hubMsg('#tv-msg', e.message, false); });
   }
-  $('#tv-rename').addEventListener('click', rename);
+  // The name saves by itself when you press Enter or click away (and with Save all). No button needed.
+  $('#tv-name').addEventListener('change', function () { if (nameChanged()) rename(); });
+  $('#tv-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#tv-name').blur(); });
   $('#tv-forget').addEventListener('click', function () {
     if (!confirm('Forget "' + view.tv.name + '"? Its settings are deleted. If the stick connects again it starts blank.')) return;
     api('DELETE', '/api/setup/tvs/' + encodeURIComponent(tvId)).then(function () { switchTv(''); })
