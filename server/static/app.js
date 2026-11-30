@@ -515,13 +515,7 @@
     var b = plexTile(item, false, openInfo);
     b.addEventListener('focus', function () { schedulePreview(item); });
     b.addEventListener('mouseenter', function () { schedulePreview(item); });
-    // It stops when you move on to another tile. In a browser it keeps playing when the mouse wanders
-    // off or you click an empty spot (that click is what lets the browser play its sound).
-    b.addEventListener('blur', function (e) {
-      if (previewFor !== item) return;
-      if (!N && !(e.relatedTarget && e.relatedTarget.classList && e.relatedTarget.classList.contains('f'))) return;
-      stopPreview();
-    });
+    b._item = item;
     return b;
   }
 
@@ -589,6 +583,15 @@
     document.addEventListener('pointerdown', soundAfterClick);
     document.addEventListener('keydown', soundAfterClick);
   }
+
+  // The preview stops as soon as any other tile is picked (remote or mouse). Clicking an empty spot or the
+  // trailer window doesn't pick a tile, so it keeps playing (that click is what lets a browser play sound).
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains('f')) return;
+    if (previewFor && t._item !== previewFor) stopPreview();
+    else if (!previewFor && t._item === undefined) clearTimeout(previewTimer);
+  });
 
   function schedulePreview(item) {
     clearTimeout(previewTimer);
