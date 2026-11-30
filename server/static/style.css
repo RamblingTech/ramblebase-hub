@@ -239,9 +239,11 @@ body:not(.on-home) .bg-layer { display: none; }
 .lab-stat-value { font-size: 32px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-stats.n4 .lab-stat-value { font-size: 26px; }
 
-/* Homelab quick view row on the home screen: compact tiles, about five across */
-.hubrow { gap: 20px; padding-top: 16px; padding-bottom: 18px; }
-.hubrow .lab-card.mini { flex: 0 0 320px; height: 132px; padding: 14px 18px; gap: 2px; border-radius: 14px; }
+/* Homelab quick view on the home screen: compact tiles */
+/* Five across; more tiles wrap onto the next line, five at a time. */
+.hubrow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; padding: 16px 0 18px; }
+.hubrow.hidden { display: none; }
+.hubrow .lab-card.mini { height: 132px; padding: 14px 18px; gap: 2px; border-radius: 14px; }
 .lab-card.mini .lab-top { gap: 10px; }
 .lab-card.mini .lab-icon, .lab-card.mini .lab-letter { width: 32px; height: 32px; border-radius: 8px; font-size: 18px; }
 .lab-card.mini .lab-name { font-size: 21px; }
