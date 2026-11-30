@@ -15,7 +15,9 @@ A Fire TV home screen that's actually yours, served from your own homelab.
   Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Bazarr, AdGuard, Pi-hole, Technitium, qBittorrent,
   Transmission, SABnzbd, Plex, Jellyfin, Emby, Tautulli, Seerr, Jellyseerr, Immich, Uptime Kuma, Glances,
   Scrutiny, Portainer, Home Assistant, Frigate, UniFi, OctoPrint and Klipper (Mainsail/Fluidd).
-- **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
+- **Alerts over any app:** if a Homelab tile goes red (an app down, a pool degraded, a monitor failing),
+  a pop-up appears over whatever is playing and a banner stays on the home screen until it's fixed.
+  The UPS (NUT) warns when the power goes out.
 - **Your colours.** Pick an accent colour and background on the settings page (Look and colours),
   with a live preview. Up/down dots stay green and red so they keep their meaning.
 - **One-command updates.** Run `./scripts/update.sh` and every TV picks up the new version, no reinstalling.
@@ -76,7 +78,7 @@ All optional. Switch on the ones you have on the settings page.
 | Jellyfin | Continue Watching + Recently Added rows | 8096 |
 | Tunarr | Live TV channels + TV guide | 8000 |
 | NUT | UPS battery + power-out alerts | 3493 |
-| Anything with an open port | Up/down chips + down alerts | any |
+| Anything with a web page | A tile with an up/down check + down alerts | any |
 
 ---
 
@@ -250,7 +252,7 @@ Amazon's home screen comes straight back.
 - **No person pop-ups** → Frigate's detection is off, or nobody's been seen yet. Check Frigate's *Review* page.
 - **UPS Test fails** → NUT only answers machines it's told to: set `LISTEN 0.0.0.0 3493` in `upsd.conf`
   on the NUT box and allow this server in `upsd.users`.
-- **Status chip shows red for something that's up** → the port is wrong for that service.
+- **A Homelab tile is red but the app is fine** → press Edit on it and Test: the message says what's wrong (wrong port, key or protocol).
 - **Home button shows Amazon's screen and stays there** → an Amazon update switched the takeover off.
   Run step 7 again.
 

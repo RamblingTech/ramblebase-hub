@@ -3,7 +3,7 @@
   'use strict';
   var view = null;
   var READY_KEY = { location: 'weather', frigate: 'cameras', seerr: 'requests', plex: 'plex',
-                    jellyfin: 'jellyfin', tunarr: 'livetv', ups: 'ups', status: 'status' };
+                    jellyfin: 'jellyfin', tunarr: 'livetv', ups: 'ups' };
 
   function $(s, root) { return (root || document).querySelector(s); }
   function card(sec) { return $('.card[data-sec="' + sec + '"]'); }
@@ -60,20 +60,6 @@
       : source === 'file' ? 'Saved. Leave blank to keep it.' : 'Paste it here';
   }
 
-  function serverRow(s) {
-    var row = document.createElement('div');
-    row.className = 'grid3 srv';
-    row.innerHTML = '<input type="text" class="s-name" aria-label="Server name">' +
-      '<input type="text" class="s-host" aria-label="Server address">' +
-      '<input type="number" class="s-port" aria-label="Port">' +
-      '<button class="x" title="Remove">Remove</button>';
-    $('.s-name', row).value = s.name || '';
-    $('.s-host', row).value = s.host || '';
-    $('.s-port', row).value = s.port || '';
-    $('.x', row).addEventListener('click', function () { row.remove(); });
-    $('#servers').appendChild(row);
-  }
-
   // Puts the server's saved settings into the page. With "only", just that one card is refilled,
   // so saving one card never throws away what you've typed (but not saved) in another.
   function fill(v, only) {
@@ -112,11 +98,6 @@
       $('#u-host').value = v.ups.host || '';
       $('#u-port').value = v.ups.port || 3493;
       $('#u-name').value = v.ups.name || '';
-    }
-    if (want('status')) {
-      $('#servers').innerHTML = '';
-      (v.status.servers.length ? v.status.servers : [{}]).forEach(serverRow);
-      $('.results', card('status')).innerHTML = '';
     }
     Object.keys(READY_KEY).forEach(function (sec) {
       if (want(sec)) $('.on', card(sec)).checked = !!v[sec].enabled;
@@ -198,12 +179,6 @@
       case 'jellyfin': return { enabled: enabled, url: $('#j-url').value, new_key: $('#j-key').value, user: $('#j-user').value };
       case 'tunarr': return { enabled: enabled, url: $('#t-url').value };
       case 'ups': return { enabled: enabled, host: $('#u-host').value, port: $('#u-port').value, name: $('#u-name').value };
-      case 'status':
-        var servers = [];
-        document.querySelectorAll('#servers .srv').forEach(function (r) {
-          servers.push({ name: $('.s-name', r).value, host: $('.s-host', r).value, port: $('.s-port', r).value });
-        });
-        return { enabled: enabled, servers: servers };
     }
   }
 
@@ -231,16 +206,6 @@
       msg(sec, r.message, r.ok);
       if (sec === 'frigate' && r.cameras && r.cameras.length && !$('#f-cams').value.trim()) {
         $('#f-cams').value = r.cameras.join(', ');
-      }
-      if (sec === 'status' && r.results) {
-        var box = $('.results', card(sec));
-        box.innerHTML = '';
-        r.results.forEach(function (x) {
-          var s = document.createElement('span');
-          s.className = 'chip ' + (x.up ? 'on' : 'need');
-          s.textContent = (x.up ? '✓ ' : '✕ ') + x.name;
-          box.appendChild(s);
-        });
       }
     }).catch(function (e) { msg(sec, e.message, false); })
       .then(function () { btn.disabled = false; });
@@ -270,7 +235,6 @@
   // Quiet hours switch: show or hide the start/end times as you tick it.
   $('#g-qon').addEventListener('change', function () { $('#g-qtimes').hidden = !$('#g-qon').checked; });
 
-  $('.add', card('status')).addEventListener('click', function () { serverRow({}); });
 
   $('.find', card('location')).addEventListener('click', function () {
     var box = $('.places', card('location'));

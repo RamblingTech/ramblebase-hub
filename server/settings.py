@@ -20,7 +20,7 @@ CONFIG_PATH = Path(os.environ.get("RAMBLEBASE_CONFIG", "/config/ramblebase.yaml"
 SECRETS_PATH = CONFIG_PATH.parent / "secrets.yaml"
 
 # What each app needs before it can be used (on top of being switched on).
-FEATURES = ("weather", "cameras", "requests", "plex", "jellyfin", "livetv", "ups", "status")
+FEATURES = ("weather", "cameras", "requests", "plex", "jellyfin", "livetv", "ups")
 SECTION = {"weather": "location", "cameras": "frigate", "requests": "seerr", "plex": "plex",
            "jellyfin": "jellyfin", "livetv": "tunarr", "ups": "ups", "status": "status"}
 
@@ -108,7 +108,6 @@ def features(c: dict | None = None) -> dict:
         "jellyfin": switched_on(c, "jellyfin") and bool(jellyfin_url(c)) and bool(secret("jellyfin")),
         "livetv": switched_on(c, "tunarr") and bool(tunarr_url(c)),
         "ups": switched_on(c, "ups") and bool((section(c, "ups") or {}).get("host")),
-        "status": switched_on(c, "status") and bool(status_servers(c)),
     }
     return out
 

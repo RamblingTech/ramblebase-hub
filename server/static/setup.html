@@ -284,21 +284,6 @@
     </div><div class="msg"></div></div>
   </div>
 
-  <!-- STATUS -->
-  <div class="card" data-sec="status">
-    <div class="head"><h2>Server status<small>Green and red chips on the home screen, and a pop-up when one goes down.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Server status on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: no status chips or down alerts.</p><div class="fields">
-      <p class="help">Each server is checked every 30 seconds by connecting to its port (for example Proxmox 8006, a web page 80).
-        Two misses in a row counts as down.</p>
-      <div class="grid3"><label>Name</label><label>Address (no http://)</label><label>Port</label><span></span></div>
-      <div id="servers"></div>
-      <div class="buttons"><button class="small add">+ Add a server</button></div>
-      <div class="results"></div>
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
   <footer>Your streaming app tiles (Netflix, Disney+ and so on) are set in the <code>apps:</code> list in
     <code>config/ramblebase.yaml</code>. Apps that aren't installed on a stick are hidden automatically.</footer>
   </div>

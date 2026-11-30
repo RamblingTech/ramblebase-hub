@@ -78,14 +78,6 @@ ups:
   port: 3493
   name: ""
 
-# Up/down chips on the home screen + a pop-up when a server goes down.
-# The server checks each one by connecting to its port.
-status:
-  enabled: false
-  servers:
-    - { name: Proxmox, host: 192.168.1.10, port: 8006 }
-    - { name: NAS,     host: 192.168.1.20, port: 80 }
-
 # The app row, in order. "package" is the Android package name.
 # Apps that aren't installed on a stick are hidden automatically.
 apps:

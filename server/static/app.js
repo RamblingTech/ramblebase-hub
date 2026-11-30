@@ -164,7 +164,6 @@
     $('#go-lab').classList.toggle('hidden', !on('hub'));
     if (!on('hub')) { $('#hubrow').classList.add('hidden'); $('#hubrow-title').classList.add('hidden'); $('#hubrow').innerHTML = ''; }
     if (!on('weather')) $('#weather').innerHTML = '';
-    if (!on('status')) $('#status').innerHTML = '';
     if (!on('ups')) { $('#ups').textContent = ''; $('#ups').className = 'ups'; }
     if (!on('plex')) hidePlexRows();
     if (!on('jellyfin')) hideJellyfinRows();
@@ -188,12 +187,6 @@
       $('#weather').appendChild(b);
       $('#weather').appendChild(document.createTextNode(
         (cfg.location ? cfg.location + ' · ' : '') + w.text + ' · H ' + w.high + '° L ' + w.low + '°'));
-    }).catch(function () {});
-
-    if (on('status')) getJSON('/api/status').then(function (list) {
-      var box = $('#status');
-      box.innerHTML = '';
-      list.forEach(function (s) { box.appendChild(el('span', 'chip' + (s.up ? '' : ' down'), s.name)); });
     }).catch(function () {});
 
     if (on('ups')) getJSON('/api/ups').then(function (u) {

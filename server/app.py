@@ -20,8 +20,8 @@ import hub
 import hub_apps
 import hub_catalog
 import settings
-from settings import (CONFIG_PATH, features, jellyfin_url, load_config, plex_url, secret, status_servers,
-                      switched_on, tunarr_url)
+from settings import (CONFIG_PATH, features, jellyfin_url, load_config, plex_url, secret, switched_on,
+                      tunarr_url)
 
 hub.register(hub_apps.APPS, hub_apps.DETAILS)
 
@@ -90,14 +90,8 @@ async def _probe(host: str, port: int) -> bool:
 
 @app.get("/api/status")
 async def api_status():
-    async def run():
-        c = load_config()
-        if not features(c)["status"]:
-            return []
-        items = status_servers(c)
-        results = await asyncio.gather(*[_probe(i["host"], int(i["port"])) for i in items])
-        return [{"name": i["name"], "up": up} for i, up in zip(items, results)]
-    return await cached("status", 20, run)
+    # The old "Server status" chips were replaced by Homelab tiles (they also raise the down alerts).
+    return []
 
 
 # ---------- weather (Open-Meteo, no key needed) ----------
@@ -512,6 +506,18 @@ def _push_homelab(text: str, level: str):
     _alerts.append({"ts": time.time(), "kind": "homelab", "level": level, "text": text})
 
 
+def _tile_problem(name: str, cd: dict) -> str:
+    """Short words for a red tile: 'Proxmox is down' or 'Uptime Kuma: 1 monitor down'."""
+    if cd.get("big") in ("Down", "Can't connect"):
+        return f"{name} is down"
+    if cd.get("lines"):
+        return f"{name}: {cd['lines'][0]}"[:90]
+    if cd.get("big"):
+        return f"{name}: {cd['big']}"
+    bad = [s for s in cd.get("stats") or [] if s["label"].lower() in ("down", "failing", "firing", "unhealthy")]
+    return f"{name}: {bad[0]['value']} {bad[0]['label'].lower()}" if bad else f"{name} needs attention"
+
+
 async def _homelab_watcher():
     global _ups_on_battery
     await asyncio.sleep(10)
@@ -519,29 +525,32 @@ async def _homelab_watcher():
         try:
             c = load_config()
             on = features(c)
-            items = status_servers(c) if on["status"] else []
-            names = {i["name"] for i in items}
-            # A server (or the UPS) that was switched off on /setup shouldn't keep a banner up.
-            for key in list(_banners):
-                if key.startswith("down:") and key != "down:NUT" and key[5:] not in names:
-                    del _banners[key]
             if not on["ups"]:
                 for key in ("down:NUT", "ups", "ups-low"):
                     _banners.pop(key, None)
-            results = await asyncio.gather(*[_probe(i["host"], int(i["port"])) for i in items])
-            for item, up in zip(items, results):
-                name = item["name"]
-                key = f"down:{name}"
-                if up:
+
+            # Homelab tiles: a tile that's red twice in a row (about a minute) pops up over any app
+            # and puts a banner on the home screen until it's fixed. Uses the same numbers the
+            # tiles show (shared cache), so it adds no extra load.
+            tiles = hub.items(c)
+            keep = {f"tile:{t['id']}" for t in tiles}
+            for key in list(_banners):
+                if (key.startswith("tile:") and key not in keep) or key.startswith("down:") and key != "down:NUT":
+                    del _banners[key]
+            cards = await asyncio.gather(*[cached(f"hub:{t['id']}", 20, (lambda t=t: hub.card(t))) for t in tiles])
+            for t, cd in zip(tiles, cards):
+                name = t.get("name") or hub_catalog.BY_ID[t["app"]].name
+                key = f"tile:{t['id']}"
+                if cd and cd.get("status") == "bad":
+                    _fails[key] = _fails.get(key, 0) + 1
+                    if _fails[key] == 2:
+                        _banners[key] = {"key": key, "level": "bad", "text": _tile_problem(name, cd)}
+                        _push_homelab(f"\u26a0 {_tile_problem(name, cd)}", "bad")
+                else:
                     if key in _banners:
                         del _banners[key]
-                        _push_homelab(f"\u2713 {name} is back up", "good")
-                    _fails[name] = 0
-                else:
-                    _fails[name] = _fails.get(name, 0) + 1
-                    if _fails[name] == 2:  # two misses in a row = really down
-                        _banners[key] = {"key": key, "level": "bad", "text": f"{name} is down"}
-                        _push_homelab(f"\u26a0 {name} is down", "bad")
+                        _push_homelab(f"\u2713 {name} is back to normal", "good")
+                    _fails[key] = 0
 
             u = c.get("ups") or {}
             if on["ups"]:
@@ -1082,7 +1091,6 @@ def _setup_view() -> dict:
         "tunarr": {"enabled": switched_on(c, "tunarr"), "url": sec("tunarr").get("url", "")},
         "ups": {"enabled": switched_on(c, "ups"), "host": ups.get("host", ""),
                 "port": ups.get("port", 3493), "name": ups.get("name", "")},
-        "status": {"enabled": switched_on(c, "status"), "servers": status_servers(c)},
     }
 
 
@@ -1146,16 +1154,6 @@ async def api_setup_save(request: Request):
         ch["ups"] = {"enabled": bool(u.get("enabled")), "host": str(u.get("host", "")).strip(),
                      "port": _int(u.get("port") or 3493, "UPS port", 1, 65535),
                      "name": str(u.get("name", "")).strip()}
-    if "status" in b:
-        servers = []
-        for s in b["status"].get("servers") or []:
-            name, host = str(s.get("name", "")).strip(), str(s.get("host", "")).strip()
-            if not (name or host):
-                continue
-            if not (name and host):
-                raise HTTPException(400, "Each server needs a name and an address")
-            servers.append({"name": name, "host": host, "port": _int(s.get("port"), f"{name} port", 1, 65535)})
-        ch["status"] = {"enabled": bool(b["status"].get("enabled")), "servers": servers}
     try:
         await asyncio.to_thread(settings.save, ch)
     except OSError as e:
@@ -1287,11 +1285,6 @@ async def api_setup_test(name: str, request: Request):
                                                 "connections from this server (LISTEN 0.0.0.0 in upsd.conf)."}
             return {"ok": True, "message": f"UPS found: {u['charge']}% charged"
                                            + (", on battery" if u["on_battery"] else ", on mains power") + "."}
-        if name == "status":
-            servers = [s for s in (b.get("servers") or []) if s.get("host") and s.get("port")]
-            ups = await asyncio.gather(*[_probe(str(s["host"]).strip(), int(s["port"])) for s in servers])
-            return {"ok": all(ups), "results": [{"name": s.get("name", ""), "up": u} for s, u in zip(servers, ups)],
-                    "message": f"{sum(ups)} of {len(servers)} answered."}
         if name == "location":
             q = str(b.get("name", "")).strip()
             if not q:
