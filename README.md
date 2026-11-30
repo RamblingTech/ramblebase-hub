@@ -293,8 +293,9 @@ Amazon's home screen comes straight back.
 - **UPS Test fails** → NUT only answers machines it's told to: set `LISTEN 0.0.0.0 3493` in `upsd.conf`
   on the NUT box and allow this server in `upsd.users`.
 - **A Homelab tile is red but the app is fine** → press Edit on it and Test: the message says what's wrong (wrong port, key or protocol).
-- **Home button shows Amazon's screen and stays there** → an Amazon update switched the takeover off.
-  Run step 7 again.
+- **Home button shows Amazon's screen and stays there** → Fire OS switched the takeover off (it does this
+  sometimes after a restart or an Amazon update). Since stick app 1.13 RambleBase switches it back on by
+  itself: at start-up, after an update, and every 5 minutes. If it still happens, run step 7 again.
 
 ## Known limits
 

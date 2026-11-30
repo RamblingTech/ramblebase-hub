@@ -89,6 +89,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         saveServerFromIntent(getIntent());
+        // Make sure the Home button takeover is on, and keep checking (see BootReceiver).
+        BootReceiver.ensureService(this);
+        BootReceiver.schedule(this);
 
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B1410);
@@ -219,6 +222,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        BootReceiver.ensureService(this);
         if (offline) loadDashboard();
         // Back from another app (maybe the Appstore): let the page check for newly installed apps.
         else if (pageReady) js("window.rbResume && rbResume()");

@@ -11,8 +11,8 @@ android {
         minSdk 25
         targetSdk 30
         // Bump versionCode on every app change: sticks that already have this number are skipped by stickupdate.
-        versionCode 13
-        versionName '1.12'
+        versionCode 14
+        versionName '1.13'
     }
 
     buildTypes {
