@@ -667,6 +667,7 @@
   function loadApps() {
     return api('GET', '/api/setup/apps' + tq()).then(function (r) {
       appItems = r.items;
+      popular = r.popular || [];
       var n = r.sticks.length;
       $('#apps-note').textContent = r.tv
         ? (n ? 'The apps installed on this TV. Tick the ones to show; ↑ ↓ sets the order. Apps you install from ' +
@@ -681,6 +682,7 @@
   function drawApps() {
     var box = $('#apps-list');
     box.innerHTML = '';
+    drawPopular();
     var shown = appItems.filter(function (a) { return a.shown; });
     var hidden = appItems.filter(function (a) { return !a.shown; });
     $('#apps-count').textContent = shown.length + ' shown';
@@ -702,7 +704,11 @@
       var who = document.createElement('div');
       var b = document.createElement('b'); b.textContent = a.name; who.appendChild(b);
       var sm = document.createElement('small');
-      if (!a.installed_on.length) { sm.textContent = a.package + ' · not installed on any stick that has reported'; sm.className = 'warn'; }
+      if (!a.installed_on.length) {
+        sm.textContent = a.package + (tvId ? ' · not on this TV yet (its tile opens the Appstore)'
+                                           : ' · not installed on any stick that has reported');
+        sm.className = 'warn';
+      }
       else sm.textContent = a.package + (a.system ? ' · built in' : '');
       who.appendChild(sm);
       r.appendChild(who);
@@ -743,6 +749,51 @@
     }
   }
   var showClutter = false;
+
+  /* Add apps by hand: a popular one from the dropdown, or your own. They go on the end of the row. */
+  var popular = [];
+  function drawPopular() {
+    var sel = $('#add-pop');
+    sel.innerHTML = '';
+    var have = {};
+    appItems.forEach(function (a) { if (a.shown) have[a.package] = 1; });
+    var left = popular.filter(function (p) { return !have[p.package]; });
+    var first = document.createElement('option');
+    first.value = ''; first.textContent = left.length ? 'Pick an app…' : 'They\'re all on the row already';
+    sel.appendChild(first);
+    left.forEach(function (p) {
+      var o = document.createElement('option'); o.value = p.package; o.textContent = p.name; sel.appendChild(o);
+    });
+  }
+  function addApp(a) {
+    var existing = appItems.filter(function (x) { return x.package === a.package; })[0];
+    if (existing) {
+      if (existing.shown) { hubMsg('#apps-msg', existing.name + ' is already on the row.', 'note'); return; }
+      appItems.splice(appItems.indexOf(existing), 1);
+      a = existing;
+    } else {
+      a = { package: a.package, name: a.name, web: a.web || '', auto_web: a.auto_web || '', installed_on: [] };
+    }
+    a.shown = true;
+    appItems.splice(appItems.filter(function (x) { return x.shown; }).length, 0, a);
+    appsDirty(); drawApps();
+    hubMsg('#apps-msg', a.name + ' added. Press Save.' + (a.installed_on.length ? ''
+      : ' It isn\'t installed on ' + (tvId ? 'this TV' : 'any stick') + ' yet: pressing it on the TV opens the Appstore to get it.'), 'note');
+  }
+  $('#add-pop-go').addEventListener('click', function () {
+    var pk = $('#add-pop').value;
+    var p = popular.filter(function (x) { return x.package === pk; })[0];
+    if (p) addApp(p);
+  });
+  $('#own-go').addEventListener('click', function () {
+    var name = $('#own-name').value.trim(), pkg = $('#own-pkg').value.trim(), web = $('#own-web').value.trim();
+    if (!name || !/^[A-Za-z0-9_.]{2,120}$/.test(pkg)) {
+      hubMsg('#apps-msg', 'Fill in a name and a package name like com.example.app', false); return;
+    }
+    if (web && !/^https?:\/\//.test(web)) { hubMsg('#apps-msg', 'The website should start with http:// or https://', false); return; }
+    addApp({ name: name, package: pkg, web: web });
+    $('#own-name').value = ''; $('#own-pkg').value = ''; $('#own-web').value = '';
+  });
   function appsDirty() {
     $('#appscard').dataset.dirty = '1';
     hubMsg('#apps-msg', 'Not saved yet. Press Save when you\'re done.', 'note');

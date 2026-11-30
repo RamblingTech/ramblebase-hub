@@ -1170,6 +1170,9 @@ async def api_setup_apps(request: Request):
                                                     settings.jellyfin_url(c)),
                       "shown": False, "installed_on": inst["on"]})
     return {"items": items, "tv": tid,
+            "popular": [{"name": n, "package": pk,
+                         "auto_web": app_links.web_for({"package": pk, "name": n}, plex_url(c), settings.jellyfin_url(c))}
+                        for n, pk in app_links.POPULAR],
             "sticks": [{"id": k, "seen": r.get("seen", 0), "count": len(r.get("apps") or [])} for k, r in sticks.items()]}
 
 

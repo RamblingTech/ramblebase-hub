@@ -67,6 +67,8 @@ button { font: inherit; color: inherit; }
 .tile-icon { font-size: 54px; color: var(--accent); }
 .get-apps { flex-direction: column; gap: 4px; background: var(--panel); }
 .get-apps .tile-label { font-size: 22px; color: var(--muted); }
+.get-apps .get-logo { width: 56px; height: 56px; object-fit: contain; opacity: .7; }
+.get-apps .tile-sub { font-size: 17px; color: var(--accent); }
 .tile.dim .tile-icon { color: var(--muted); }
 .f:focus { outline: none; transform: scale(1.08); box-shadow: 0 0 0 5px var(--accent), 0 12px 30px rgba(0,0,0,.6); }
 

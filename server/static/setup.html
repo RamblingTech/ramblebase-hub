@@ -70,6 +70,12 @@
   .shared { font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
   .sharedtitle { margin: 34px 0 14px; font-size: 22px; }
   .sharedtitle small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .addapp { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
+  .addrow { display: flex; gap: 10px; } .addrow select { flex: 1; padding: 9px 12px; font: inherit; color: var(--text);
+    background: #0b1410; border: 1px solid var(--line); border-radius: 8px; }
+  #add-own summary { cursor: pointer; color: var(--blue); margin-top: 14px; }
+  .addown { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 640px) { .addown { grid-template-columns: 1fr; } }
   .order-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .order-row .n { color: var(--muted); width: 22px; text-align: right; }
   .order-row span.t { flex: 1; }
@@ -225,6 +231,26 @@
     <div class="body">
       <p class="help" id="apps-note"></p>
       <div id="apps-list"></div>
+
+      <!-- Add apps that this TV hasn't reported (e.g. not installed yet) -->
+      <div class="addapp">
+        <label for="add-pop">Add a popular app</label>
+        <div class="addrow">
+          <select id="add-pop"></select>
+          <button class="small" id="add-pop-go">Add</button>
+        </div>
+        <details id="add-own">
+          <summary>Or add your own app</summary>
+          <div class="addown">
+            <div><label for="own-name">Name</label><input id="own-name" type="text" maxlength="40" placeholder="My app"></div>
+            <div><label for="own-pkg">Android package name</label><input id="own-pkg" type="text" placeholder="com.example.app"></div>
+            <div><label for="own-web">Website (optional)</label><input id="own-web" type="text" placeholder="https://..."></div>
+          </div>
+          <p class="help">Package names look like <code>com.company.app</code>. Easiest way to get it right: install the
+            app on the stick and it shows up in the list above by itself.</p>
+          <div class="buttons"><button class="small" id="own-go">Add</button></div>
+        </details>
+      </div>
       <div class="buttons"><button class="primary" id="apps-save">Save</button></div>
       <div class="msg" id="apps-msg"></div>
     </div>

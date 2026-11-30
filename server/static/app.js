@@ -153,11 +153,28 @@
     $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   }
 
+  function installTile(a) {
+    var b = el('button', 'tile f get-apps');
+    if (a.icon && a.icon_kind === 'logo') {
+      var pic = el('img'); pic.className = 'get-logo'; pic.alt = '';
+      pic.onerror = function () { pic.remove(); };
+      pic.src = a.icon; b.appendChild(pic);
+    }
+    b.appendChild(el('span', 'tile-label', a.name));
+    b.appendChild(el('span', 'tile-sub', 'Press to install'));
+    b.addEventListener('click', function () {
+      var ok = N.openAppStore ? N.openAppStore(a.name) : N.launch('com.amazon.venezia');
+      if (!ok) toast("Couldn't open the Appstore", true);
+    });
+    return b;
+  }
+
   function renderApps() {
     var row = $('#apps');
     row.innerHTML = '';
     (cfg.apps || []).forEach(function (a) {
-      if (N && N.isInstalled && !N.isInstalled(a.package)) return;
+      // On the row but not on this stick yet (added on the settings page): a tile that opens the Appstore.
+      if (N && N.isInstalled && !N.isInstalled(a.package)) { row.appendChild(installTile(a)); return; }
       var b = el('button', 'tile f');
       var icon = N && N.getIcon ? N.getIcon(a.package) : '';
       if (icon) {

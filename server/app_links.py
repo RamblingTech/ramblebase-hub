@@ -110,3 +110,17 @@ def is_clutter(package: str, label: str, system: bool) -> bool:
     if package in WANTED_BUILT_IN:
         return False
     return system or package.startswith("com.amazon.") or "amazon" in label.lower()
+
+
+# The "Add a popular app" dropdown on the settings page (Watch row). Fire TV package names.
+POPULAR = [
+    ("Netflix", "com.netflix.ninja"), ("Prime Video", "com.amazon.firebat"), ("Disney+", "com.disney.disneyplus"),
+    ("Hulu", "com.hulu.plus"), ("HBO Max", "com.hbo.hbonow"), ("Paramount+", "com.cbs.ott"),
+    ("Peacock", "com.peacocktv.peacockandroid"), ("YouTube", "com.amazon.firetv.youtube"),
+    ("YouTube TV", "com.google.android.youtube.tvunplugged"), ("Apple TV", "com.apple.atve.amazon.appletv"),
+    ("Pluto TV", "tv.pluto.android"), ("Tubi", "com.tubitv"), ("Sling TV", "com.sling"),
+    ("Fubo", "com.fubo.firetv.screen"), ("Crunchyroll", "com.crunchyroll.crunchyroid"),
+    ("Twitch", "tv.twitch.android.app"), ("Spotify", "com.spotify.tv.android"), ("Plex", "com.plexapp.android"),
+    ("Jellyfin", "org.jellyfin.androidtv"), ("Emby", "tv.emby.embyatv"), ("Kodi", "org.xbmc.kodi"),
+    ("Stremio", "com.stremio.one"),
+]
