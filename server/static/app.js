@@ -534,6 +534,11 @@
   // Otherwise the full-screen trailer, at full volume with controls.
   function playerFor(t, preview) {
     var vol = preview ? Math.max(0, Math.min(100, +(cfg && cfg.preview_volume) || 0)) : 100;
+    // A computer's browser only lets a video play with sound after you've clicked or pressed a key on the
+    // page. Asking YouTube to unmute before that makes the browser stop it (you just see YouTube's play
+    // button), so until then the preview plays muted. The Fire Stick has no such rule.
+    var mayUseSound = N || !navigator.userActivation || navigator.userActivation.hasBeenActive;
+    if (!mayUseSound) vol = 0;
     if (t.kind === 'youtube') {
       var f = el('iframe');
       f.allow = 'autoplay; encrypted-media; fullscreen';
