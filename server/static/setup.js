@@ -3,7 +3,7 @@
   'use strict';
   var view = null;
   var READY_KEY = { location: 'weather', frigate: 'cameras', seerr: 'requests', plex: 'plex',
-                    tunarr: 'livetv', ups: 'ups', status: 'status' };
+                    jellyfin: 'jellyfin', tunarr: 'livetv', ups: 'ups', status: 'status' };
 
   function $(s, root) { return (root || document).querySelector(s); }
   function card(sec) { return $('.card[data-sec="' + sec + '"]'); }
@@ -96,6 +96,9 @@
     keyField($('#s-key'), v.seerr.key);
     $('#p-url').value = v.plex.url || '';
     keyField($('#p-key'), v.plex.key);
+    $('#j-url').value = v.jellyfin.url || '';
+    keyField($('#j-key'), v.jellyfin.key);
+    $('#j-user').value = v.jellyfin.user || '';
     $('#t-url').value = v.tunarr.url || '';
 
     $('#u-host').value = v.ups.host || '';
@@ -135,6 +138,7 @@
                                alerts: $('#f-alerts').checked, require_zone: $('#f-zone').checked };
       case 'seerr': return { enabled: enabled, url: $('#s-url').value, new_key: $('#s-key').value };
       case 'plex': return { enabled: enabled, url: $('#p-url').value, new_key: $('#p-key').value };
+      case 'jellyfin': return { enabled: enabled, url: $('#j-url').value, new_key: $('#j-key').value, user: $('#j-user').value };
       case 'tunarr': return { enabled: enabled, url: $('#t-url').value };
       case 'ups': return { enabled: enabled, host: $('#u-host').value, port: $('#u-port').value, name: $('#u-name').value };
       case 'status':
@@ -156,7 +160,7 @@
       if (!quiet) {
         var ready = sec === 'general' || !body[sec].enabled || v.ready[READY_KEY[sec]];
         msg(sec, ready ? 'Saved.' : 'Saved, but it still needs its address' +
-          (sec === 'seerr' || sec === 'plex' ? ' and key' : '') + ' before it shows on the TV.', ready);
+          (sec === 'seerr' || sec === 'plex' || sec === 'jellyfin' ? ' and key' : '') + ' before it shows on the TV.', ready);
       }
     }).catch(function (e) { msg(sec, e.message, false); })
       .then(function () { if (btn) btn.disabled = false; });

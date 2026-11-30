@@ -9,7 +9,7 @@ A Fire TV home screen that's actually yours, served from your own homelab.
 - **Cameras when nobody's watching** (Frigate Birdseye), with person pop-ups over any app.
   No cameras? Standby is a big drifting clock instead.
 - **Your own Live TV channels** with a TV guide (Tunarr).
-- **Plex rows:** Continue Watching and Recently Added.
+- **Plex and Jellyfin rows:** Continue Watching and Recently Added.
 - **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
 - **One-command updates.** Run `./scripts/update.sh` and every TV picks up the new version, no reinstalling.
 
@@ -66,6 +66,7 @@ All optional. Switch on the ones you have on the settings page.
 | Frigate | Camera standby view + person pop-ups | 5000 |
 | Seerr / Overseerr / Jellyseerr | Request screen | 5055 |
 | Plex | Continue Watching + Recently Added rows | 32400 |
+| Jellyfin | Continue Watching + Recently Added rows | 8096 |
 | Tunarr | Live TV channels + TV guide | 8000 |
 | NUT | UPS battery + power-out alerts | 3493 |
 | Anything with an open port | Up/down chips + down alerts | any |

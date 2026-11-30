@@ -17,7 +17,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 import settings
-from settings import CONFIG_PATH, features, load_config, plex_url, secret, status_servers, switched_on, tunarr_url
+from settings import (CONFIG_PATH, features, jellyfin_url, load_config, plex_url, secret, status_servers,
+                      switched_on, tunarr_url)
 
 APK_PATH = Path(os.environ.get("RAMBLEBASE_APK", "/apk/ramblebase.apk"))
 SETUP_PIN = os.environ.get("SETUP_PIN", "").strip()
@@ -616,6 +617,108 @@ async def frigate_snapshot(camera: str, bbox: int = 0, h: int = 360):
 
 
 
+# ---------- Jellyfin rows (Continue Watching / Recently Added) ----------
+#
+# One API key covers the whole Jellyfin server, so the settings also say whose rows to show
+# (blank = the first admin account).
+
+def _jf_headers(key: str | None = None) -> dict:
+    return {"Authorization": f'MediaBrowser Token="{key or secret("jellyfin")}"', "Accept": "application/json"}
+
+
+async def _jf(path: str, params: dict | None = None, url: str | None = None, key: str | None = None):
+    async with httpx.AsyncClient(timeout=8) as c:
+        r = await c.get((url or jellyfin_url()) + path, params=params, headers=_jf_headers(key))
+        r.raise_for_status()
+        return r.json()
+
+
+def _jf_pick_user(users: list, want: str) -> dict | None:
+    want = want.strip().lower()
+    if want:
+        return next((u for u in users if str(u.get("Name", "")).lower() == want), None)
+    return next((u for u in users if (u.get("Policy") or {}).get("IsAdministrator")), None) or \
+        (users[0] if users else None)
+
+
+async def _jf_user_id() -> str | None:
+    want = str((load_config().get("jellyfin") or {}).get("user") or "")
+
+    async def run():
+        u = _jf_pick_user(await _jf("/Users"), want)
+        return u.get("Id") if u else None
+    return await cached(f"jf_user:{want.lower()}", 600, run)
+
+
+async def _jf_try(new_path: str, old_path: str, params: dict):
+    """Newer Jellyfin (10.9+) uses the first form; older versions only know the second."""
+    try:
+        return await _jf(new_path, params)
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code != 404:
+            raise
+        params = {k: v for k, v in params.items() if k != "userId"}
+        return await _jf(old_path, params)
+
+
+def _jf_item(m: dict) -> dict:
+    t = m.get("Type")
+    if t == "Episode":
+        title = m.get("SeriesName", "")
+        sub = f"S{m.get('ParentIndexNumber', 0)} E{m.get('IndexNumber', 0)} \u00b7 {m.get('Name', '')}"
+        img = m.get("SeriesId") or m.get("Id")
+    elif t in ("Season", "Series"):
+        title = m.get("SeriesName") or m.get("Name", "")
+        sub = m.get("Name", "") if t == "Season" else ""
+        img = m.get("SeriesId") or m.get("Id")
+    else:
+        title = m.get("Name", "")
+        sub = str(m.get("ProductionYear", "")) if m.get("ProductionYear") else ""
+        img = m.get("Id")
+    pct = ((m.get("UserData") or {}).get("PlayedPercentage") or 0) / 100
+    return {"title": title, "sub": sub, "id": m.get("Id"),
+            "poster": f"/api/jellyfin/img?id={img}" if img else None,
+            "progress": round(pct, 3)}
+
+
+@app.get("/api/jellyfin/rows")
+async def api_jellyfin_rows():
+    async def run():
+        if not features()["jellyfin"]:
+            return {"enabled": False, "continue": [], "recent": []}
+        try:
+            uid = await _jf_user_id()
+            if not uid:
+                return None
+            common = {"userId": uid, "enableImageTypes": "Primary", "fields": "PrimaryImageAspectRatio"}
+            resume = await _jf_try("/UserItems/Resume", f"/Users/{uid}/Items/Resume",
+                                   {**common, "limit": 15, "mediaTypes": "Video"})
+            latest = await _jf_try("/Items/Latest", f"/Users/{uid}/Items/Latest", {**common, "limit": 20})
+        except Exception:
+            return None
+        items = resume.get("Items", []) if isinstance(resume, dict) else (resume or [])
+        return {"enabled": True,
+                "continue": [_jf_item(m) for m in items][:15],
+                "recent": [_jf_item(m) for m in (latest or [])][:20]}
+    return await cached("jf_rows", 60, run)
+
+
+@app.get("/api/jellyfin/img")
+async def jellyfin_img(id: str):
+    if not features()["jellyfin"] or not re.fullmatch(r"[0-9a-fA-F-]{8,40}", id):
+        raise HTTPException(404, "No image")
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get(f"{jellyfin_url()}/Items/{id}/Images/Primary",
+                            params={"maxHeight": "360", "quality": "85"}, headers=_jf_headers())
+    except httpx.HTTPError:
+        raise HTTPException(502, "Jellyfin unreachable")
+    if r.status_code != 200:
+        raise HTTPException(r.status_code, "Jellyfin image error")
+    return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"),
+                    headers={"Cache-Control": "max-age=3600"})
+
+
 # ---------- Plex rows (Continue Watching / Recently Added) ----------
 
 def _plex_url() -> str:
@@ -812,6 +915,8 @@ def _setup_view() -> dict:
                   "key": settings.secret_source("seerr")},
         "plex": {"enabled": switched_on(c, "plex"), "url": sec("plex").get("url", ""),
                  "key": settings.secret_source("plex")},
+        "jellyfin": {"enabled": switched_on(c, "jellyfin"), "url": sec("jellyfin").get("url", ""),
+                     "user": sec("jellyfin").get("user", ""), "key": settings.secret_source("jellyfin")},
         "tunarr": {"enabled": switched_on(c, "tunarr"), "url": sec("tunarr").get("url", "")},
         "ups": {"enabled": switched_on(c, "ups"), "host": ups.get("host", ""),
                 "port": ups.get("port", 3493), "name": ups.get("name", "")},
@@ -856,9 +961,11 @@ async def api_setup_save(request: Request):
                          "standby_stream": str(f.get("standby_stream") or "birdseye").strip(),
                          "cameras": cams}
         ch["alerts"] = {"enabled": bool(f.get("alerts", True)), "require_zone": bool(f.get("require_zone"))}
-    for name in ("seerr", "plex"):
+    for name in ("seerr", "plex", "jellyfin"):
         if name in b:
             ch[name] = {"enabled": bool(b[name].get("enabled")), "url": _clean_url(b[name].get("url"))}
+            if name == "jellyfin":
+                ch[name]["user"] = str(b[name].get("user") or "").strip()
             new_key = str(b[name].get("new_key") or "").strip()
             if new_key:
                 ch.setdefault("secrets", {})[name] = new_key
@@ -973,6 +1080,25 @@ async def api_setup_test(name: str, request: Request):
             r.raise_for_status()
             libs = [d.get("title", "") for d in r.json().get("MediaContainer", {}).get("Directory", [])]
             return {"ok": True, "message": f"Plex works. Libraries: {', '.join(libs) or 'none'}."}
+        if name == "jellyfin":
+            url = _clean_url(b.get("url"))
+            key = str(b.get("new_key") or "").strip() or secret("jellyfin")
+            if not key:
+                return {"ok": False, "message": "Paste an API key from Jellyfin > Dashboard > API Keys first."}
+            try:
+                info = await _jf("/System/Info", url=url, key=key)
+                users = await _jf("/Users", url=url, key=key)
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code in (401, 403):
+                    return {"ok": False, "message": "Jellyfin answered, but it rejected that API key."}
+                raise
+            names = [u.get("Name", "") for u in users]
+            want = str(b.get("user") or "")
+            picked = _jf_pick_user(users, want)
+            if want and not picked:
+                return {"ok": False, "message": f"No Jellyfin user called {want}. Users: {', '.join(names)}."}
+            return {"ok": True, "message": f"Jellyfin works ({info.get('ServerName', 'server')}, version "
+                                           f"{info.get('Version', '?')}). Showing rows for {picked.get('Name') if picked else 'nobody'}."}
         if name == "tunarr":
             url = _clean_url(b.get("url"))
             r = await _try_get(f"{url}/api/channels.m3u")

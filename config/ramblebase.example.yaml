@@ -54,6 +54,13 @@ plex:
   enabled: false
   url: http://192.168.1.50:32400
 
+# Continue Watching + Recently Added from Jellyfin. Jellyfin is usually on port 8096.
+# Needs an API key (Dashboard > API Keys). user = whose rows to show; blank = the first admin.
+jellyfin:
+  enabled: false
+  url: http://192.168.1.50:8096
+  user: ""
+
 # Live TV channels and a TV guide from Tunarr. Tunarr is usually on port 8000.
 tunarr:
   enabled: false

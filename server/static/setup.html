@@ -150,6 +150,20 @@
     </div><div class="msg"></div></div>
   </div>
 
+  <!-- JELLYFIN -->
+  <div class="card" data-sec="jellyfin">
+    <div class="head"><h2>Jellyfin rows<small>Continue Watching and Recently Added from Jellyfin on the home screen.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Jellyfin on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: no Jellyfin rows. A Jellyfin app tile still works if it's in your apps list.</p><div class="fields">
+      <p class="help">Jellyfin's address, usually port 8096. Make an API key in Jellyfin under
+        Dashboard &rarr; API Keys &rarr; +. Choosing a poster on the TV opens the Jellyfin app.</p>
+      <label for="j-url">Jellyfin address</label><input id="j-url" type="text" placeholder="http://192.168.1.50:8096">
+      <label for="j-key">API key</label><input id="j-key" type="password" autocomplete="off">
+      <label for="j-user">Whose rows to show (Jellyfin username, blank = the first admin)</label><input id="j-user" type="text">
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
   <!-- TUNARR -->
   <div class="card" data-sec="tunarr">
     <div class="head"><h2>Live TV (Tunarr)<small>Your own 24/7 channels with a TV guide.</small></h2>

@@ -162,6 +162,8 @@
     if (!on('status')) $('#status').innerHTML = '';
     if (!on('ups')) { $('#ups').textContent = ''; $('#ups').className = 'ups'; }
     if (!on('plex')) hidePlexRows();
+    if (!on('jellyfin')) hideJellyfinRows();
+    labelMediaRows();
     if (!on('livetv')) { channels = []; $('#livetv').innerHTML = ''; $('#livetv').classList.add('hidden'); $('#livetv-title').classList.add('hidden'); }
     var f = document.activeElement;
     if (!f || f.offsetParent === null) focusFirst();
@@ -171,6 +173,7 @@
     applyFeatures();
     if (on('livetv')) loadLiveTV();
     if (on('plex')) loadPlexRows();
+    if (on('jellyfin')) loadJellyfinRows();
     loadBanners();
     if (on('weather')) getJSON('/api/weather').then(function (w) {
       $('#weather').innerHTML = '';
@@ -395,7 +398,7 @@
 
 
   /* ---------------- plex rows + homelab banners ---------------- */
-  function plexTile(item, withBar) {
+  function plexTile(item, withBar, open) {
     var b = el('button', 'tile plex-tile f');
     if (item.poster) {
       var img = el('img');
@@ -412,7 +415,7 @@
       bar.appendChild(fill);
       b.appendChild(bar);
     }
-    b.addEventListener('click', function () {
+    b.addEventListener('click', open ? function () { open(item); } : function () {
       if (N && N.openPlex) { if (!N.openPlex(item.uri || '')) toast("Couldn't open Plex", true); }
       else if (N && N.launch) N.launch('com.plexapp.android');
       else toast('Would open ' + item.title + ' in Plex');
@@ -449,6 +452,53 @@
         if (had) focusFirst(row.querySelector('.f'));
       });
     }).catch(function () {});
+  }
+
+  /* ---------------- Jellyfin rows ---------------- */
+  // The Jellyfin TV app can't be opened straight to one movie, so a poster opens the Jellyfin app,
+  // where the same item is first in its own Continue Watching row.
+  function openJellyfin(item) {
+    if (N && N.launch) N.launch('org.jellyfin.androidtv');
+    else toast('Would open Jellyfin for ' + item.title);
+  }
+
+  var jfSig = '';
+  function hideJellyfinRows() {
+    jfSig = '';
+    ['jf-continue', 'jf-continue-title', 'jf-recent', 'jf-recent-title'].forEach(function (id) {
+      $('#' + id).classList.add('hidden');
+    });
+    $('#jf-continue').innerHTML = '';
+    $('#jf-recent').innerHTML = '';
+  }
+  function loadJellyfinRows() {
+    getJSON('/api/jellyfin/rows').then(function (r) {
+      if (r && !r.enabled) { hideJellyfinRows(); return; }
+      if (!r) return;
+      var sig = JSON.stringify([r.continue.map(function (i) { return i.id + i.progress; }),
+                                r.recent.map(function (i) { return i.id; })]);
+      if (sig === jfSig) return;   // nothing changed: keep the remote's focus where it is
+      jfSig = sig;
+      [['jf-continue', r.continue, true], ['jf-recent', r.recent, false]].forEach(function (x) {
+        var row = $('#' + x[0]), title = $('#' + x[0] + '-title');
+        var had = row.contains(document.activeElement);
+        row.innerHTML = '';
+        x[1].forEach(function (item) { row.appendChild(plexTile(item, x[2], openJellyfin)); });
+        var has = x[1].length > 0;
+        row.classList.toggle('hidden', !has);
+        title.classList.toggle('hidden', !has);
+        if (had) focusFirst(row.querySelector('.f'));
+      });
+    }).catch(function () {});
+  }
+
+  // With both Plex and Jellyfin on, say which row is which.
+  function labelMediaRows() {
+    var both = on('plex') && on('jellyfin');
+    $('#continue-title').textContent = 'Continue Watching' + (both ? ' · Plex' : '');
+    $('#recent-title').textContent = 'Recently Added' + (both ? ' · Plex' : '');
+    $('#jf-continue-title').textContent = 'Continue Watching' + (both ? ' · Jellyfin' : '');
+    $('#jf-recent-title').textContent = 'Recently Added' + (both ? ' · Jellyfin' : '');
   }
 
   function loadBanners() {

@@ -20,12 +20,13 @@ CONFIG_PATH = Path(os.environ.get("RAMBLEBASE_CONFIG", "/config/ramblebase.yaml"
 SECRETS_PATH = CONFIG_PATH.parent / "secrets.yaml"
 
 # What each app needs before it can be used (on top of being switched on).
-FEATURES = ("weather", "cameras", "requests", "plex", "livetv", "ups", "status")
+FEATURES = ("weather", "cameras", "requests", "plex", "jellyfin", "livetv", "ups", "status")
 SECTION = {"weather": "location", "cameras": "frigate", "requests": "seerr", "plex": "plex",
-           "livetv": "tunarr", "ups": "ups", "status": "status"}
+           "jellyfin": "jellyfin", "livetv": "tunarr", "ups": "ups", "status": "status"}
 
 # Secrets: name -> (.env variable, key in secrets.yaml)
-SECRETS = {"seerr": ("SEERR_API_KEY", "seerr_api_key"), "plex": ("PLEX_TOKEN", "plex_token")}
+SECRETS = {"seerr": ("SEERR_API_KEY", "seerr_api_key"), "plex": ("PLEX_TOKEN", "plex_token"),
+           "jellyfin": ("JELLYFIN_API_KEY", "jellyfin_api_key")}
 
 
 # ---------- first start ----------
@@ -104,6 +105,7 @@ def features(c: dict | None = None) -> dict:
         "requests": switched_on(c, "seerr") and bool((section(c, "seerr") or {}).get("url"))
                     and bool(secret("seerr")),
         "plex": switched_on(c, "plex") and bool(plex_url(c)) and bool(secret("plex")),
+        "jellyfin": switched_on(c, "jellyfin") and bool(jellyfin_url(c)) and bool(secret("jellyfin")),
         "livetv": switched_on(c, "tunarr") and bool(tunarr_url(c)),
         "ups": switched_on(c, "ups") and bool((section(c, "ups") or {}).get("host")),
         "status": switched_on(c, "status") and bool(status_servers(c)),
@@ -118,6 +120,10 @@ def url_of(c: dict, name: str, env_var: str = "") -> str:
 
 def plex_url(c: dict | None = None) -> str:
     return url_of(load_config() if c is None else c, "plex", "PLEX_URL")
+
+
+def jellyfin_url(c: dict | None = None) -> str:
+    return url_of(load_config() if c is None else c, "jellyfin", "JELLYFIN_URL")
 
 
 def tunarr_url(c: dict | None = None) -> str:
