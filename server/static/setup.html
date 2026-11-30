@@ -70,6 +70,22 @@
   .hub-app .badge { font-size: 11px; color: var(--green); display: block; }
   .hub-form-head { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; margin-top: 12px; }
   .hub-empty { color: var(--muted); margin: 0; }
+  /* Look and colours */
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; }
+  .sw i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); display: inline-block; }
+  .sw.on { outline: 2px solid var(--text); outline-offset: 1px; }
+  .sw input[type=color] { width: 26px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .pv { background: var(--bg); border-radius: 12px; padding: 18px 20px; margin-top: 4px; border: 1px solid var(--line); }
+  .pv-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .pv-clock { font-size: 30px; font-weight: 300; color: #eef5f1; }
+  .pv-sb { font-size: 16px; font-weight: 600; color: var(--accent); }
+  .pv-tiles { display: flex; gap: 12px; }
+  .pv-tile { flex: 1; background: var(--panel); border-radius: 10px; padding: 14px; color: #eef5f1; font-size: 15px; }
+  .pv-tile b { float: right; font-weight: 500; }
+  .pv-tile.sel { box-shadow: 0 0 0 3px var(--accent); }
+  .pv-icon { color: var(--accent); margin-right: 4px; }
+  .pv-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2fbf71; margin-right: 4px; }
   .addr { display: grid; grid-template-columns: 120px 1fr 130px; gap: 0 12px; }
   .addr select { width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: #0b1410;
     border: 1px solid var(--line); border-radius: 8px; }
@@ -108,6 +124,28 @@
         <div><label for="g-qe">Quiet hours end</label><input id="g-qe" type="time"></div>
       </div>
       <div class="buttons"><button class="primary save">Save</button></div>
+      <div class="msg"></div>
+    </div></div>
+  </div>
+
+  <!-- LOOK AND COLOURS -->
+  <div class="card" data-sec="theme">
+    <div class="head"><h2>Look and colours<small>The TV's accent colour and background. Up/down dots stay green and red so they still mean something.</small></h2></div>
+    <div class="body"><div class="fields">
+      <label>Accent colour (selection ring, icons, camera clock)</label>
+      <div class="swatches" id="th-acc"></div>
+      <label>Background</label>
+      <div class="swatches" id="th-bg"></div>
+      <label>Preview</label>
+      <div class="pv" id="th-preview">
+        <div class="pv-top"><span class="pv-clock">7:42 PM</span><span class="pv-sb">7:42 PM · 44°</span></div>
+        <div class="pv-tiles">
+          <div class="pv-tile sel"><span class="pv-icon">▦</span> Homelab</div>
+          <div class="pv-tile"><span class="pv-dot"></span> Proxmox <b>5/7</b></div>
+          <div class="pv-tile"><span class="pv-icon">⚙</span> Settings</div>
+        </div>
+      </div>
+      <div class="buttons"><button class="primary save">Save</button><button id="th-reset">Back to the original green</button></div>
       <div class="msg"></div>
     </div></div>
   </div>
@@ -265,6 +303,7 @@
     <code>config/ramblebase.yaml</code>. Apps that aren't installed on a stick are hidden automatically.</footer>
   </div>
 </div>
+<script src="/static/theme.js"></script>
 <script src="/static/setup.js"></script>
 </body>
 </html>

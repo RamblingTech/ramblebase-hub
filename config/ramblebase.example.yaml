@@ -21,6 +21,11 @@ quiet_hours:
 # Burn-in protection: how often (seconds) the standby picture and clock move.
 drift_seconds: 120
 
+# The TV's colours (easiest on the settings page: Look and colours). Any #rrggbb colour.
+theme:
+  accent: "#2fbf71"       # selection ring, icons, camera clock
+  background: "#0b1410"   # screen background; panels are worked out from it
+
 # Weather on the home screen. Free (Open-Meteo), no account needed.
 # The setup page can look up your latitude and longitude from your town.
 location:

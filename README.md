@@ -16,6 +16,8 @@ A Fire TV home screen that's actually yours, served from your own homelab.
   Transmission, SABnzbd, Plex, Jellyfin, Emby, Tautulli, Seerr, Jellyseerr, Immich, Uptime Kuma, Glances,
   Scrutiny, Portainer, Home Assistant, Frigate, UniFi, OctoPrint and Klipper (Mainsail/Fluidd).
 - **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
+- **Your colours.** Pick an accent colour and background on the settings page (Look and colours),
+  with a live preview. Up/down dots stay green and red so they keep their meaning.
 - **One-command updates.** Run `./scripts/update.sh` and every TV picks up the new version, no reinstalling.
 
 It's two pieces:

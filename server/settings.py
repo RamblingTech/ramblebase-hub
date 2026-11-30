@@ -130,6 +130,12 @@ def tunarr_url(c: dict | None = None) -> str:
     return url_of(load_config() if c is None else c, "tunarr", "TUNARR_URL")
 
 
+def theme(c: dict | None = None) -> dict:
+    c = load_config() if c is None else c
+    t = c.get("theme") or {}
+    return {"accent": str(t.get("accent") or "#2fbf71"), "background": str(t.get("background") or "#0b1410")}
+
+
 # ---------- saving ----------
 
 def _yaml() -> YAML:
@@ -203,6 +209,15 @@ def save(changes: dict):
 
     for name, vals in changes.items():
         if name == "secrets":
+            continue
+        if name == "theme":
+            # Just two colours, no on/off switch.
+            sec = doc.get("theme")
+            if not isinstance(sec, CommentedMap):
+                sec = CommentedMap()
+                doc["theme"] = sec
+            for k, v in vals.items():
+                _set(sec, k, v)
             continue
         if name == "general":
             for k, v in vals.items():

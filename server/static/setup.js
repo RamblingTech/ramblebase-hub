@@ -79,6 +79,7 @@
   function fill(v, only) {
     view = v;
     function want(sec) { return !only || only === sec; }
+    if (want('theme') && v.theme) { themePick = { accent: v.theme.accent, background: v.theme.background }; drawTheme(); }
     if (want('general')) {
       $('#g-idle').value = v.general.idle_minutes;
       $('#g-drift').value = v.general.drift_seconds;
@@ -126,6 +127,40 @@
     });
   }
 
+  /* ---------- Look and colours ---------- */
+  var themePick = { accent: RBTheme.DEFAULT.accent, background: RBTheme.DEFAULT.background };
+  function swatchRow(box, list, key) {
+    box.innerHTML = '';
+    var known = false;
+    list.forEach(function (x) {
+      var b = document.createElement('button');
+      b.className = 'sw small' + (themePick[key] === x[1] ? ' on' : '');
+      known = known || themePick[key] === x[1];
+      var dot = document.createElement('i'); dot.style.background = x[1];
+      b.appendChild(dot); b.appendChild(document.createTextNode(x[0]));
+      b.addEventListener('click', function () { themePick[key] = x[1]; drawTheme(); markDirty('theme'); });
+      box.appendChild(b);
+    });
+    // Any colour at all: the browser's own colour picker.
+    var lab = document.createElement('label');
+    lab.className = 'sw small' + (known ? '' : ' on');
+    var pick = document.createElement('input'); pick.type = 'color'; pick.value = themePick[key];
+    pick.addEventListener('input', function () { themePick[key] = pick.value; drawTheme(true); markDirty('theme'); });
+    lab.appendChild(pick); lab.appendChild(document.createTextNode('Custom'));
+    box.appendChild(lab);
+  }
+  function drawTheme(keepPickers) {
+    if (!keepPickers) {
+      swatchRow($('#th-acc'), RBTheme.ACCENTS, 'accent');
+      swatchRow($('#th-bg'), RBTheme.BACKGROUNDS, 'background');
+    }
+    RBTheme.apply(themePick, $('#th-preview'));
+  }
+  $('#th-reset').addEventListener('click', function () {
+    themePick = { accent: RBTheme.DEFAULT.accent, background: RBTheme.DEFAULT.background };
+    drawTheme(); markDirty('theme');
+  });
+
   /* ---------- "Not saved yet" ---------- */
   function markDirty(sec) {
     var c = card(sec);
@@ -151,6 +186,7 @@
     var on = $('.on', card(sec));
     var enabled = on ? on.checked : true;
     switch (sec) {
+      case 'theme': return { accent: themePick.accent, background: themePick.background };
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,
                                quiet_enabled: $('#g-qon').checked, quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
       case 'location': return { enabled: enabled, name: $('#l-name').value, lat: $('#l-lat').value, lon: $('#l-lon').value };

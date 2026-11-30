@@ -972,6 +972,7 @@
     return getJSON('/api/config').then(function (c) {
       var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
       cfg = c;
+      if (window.RBTheme) RBTheme.apply(c.theme);   // your colours from Look and colours
       if (appsChanged) renderApps();
       applyFeatures();
     });

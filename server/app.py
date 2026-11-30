@@ -64,6 +64,7 @@ async def api_config():
     on = features(c)
     return {
         "features": {**on, "hub": bool(hub.items(c))},
+        "theme": settings.theme(c),
         "location": c.get("location", {}).get("name", ""),
         "idle_minutes": c.get("idle_minutes", 10),
         "quiet_hours": c.get("quiet_hours", {"start": "23:00", "end": "06:00"}),
@@ -1061,6 +1062,7 @@ def _setup_view() -> dict:
     return {
         "pin_required": bool(SETUP_PIN),
         "ready": features(c),
+        "theme": settings.theme(c),
         "general": {"idle_minutes": c.get("idle_minutes", 10), "drift_seconds": c.get("drift_seconds", 120),
                     "quiet_enabled": q.get("enabled", True) is not False,
                     "quiet_start": q.get("start", "23:00"), "quiet_end": q.get("end", "06:00")},
@@ -1104,6 +1106,14 @@ async def api_setup_save(request: Request):
                             "start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
                             "end": _hhmm(g.get("quiet_end"), "Quiet hours end")},
         }
+    if "theme" in b:
+        t = b["theme"] or {}
+        ch["theme"] = {}
+        for k in ("accent", "background"):
+            v = str(t.get(k) or "").strip().lower()
+            if not re.fullmatch(r"#[0-9a-f]{6}", v):
+                raise HTTPException(400, "Pick a colour")
+            ch["theme"][k] = v
     if "location" in b:
         l = b["location"]
         lat, lon = str(l.get("lat", "")).strip(), str(l.get("lon", "")).strip()
