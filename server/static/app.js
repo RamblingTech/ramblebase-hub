@@ -515,8 +515,13 @@
     var b = plexTile(item, false, openInfo);
     b.addEventListener('focus', function () { schedulePreview(item); });
     b.addEventListener('mouseenter', function () { schedulePreview(item); });
-    b.addEventListener('blur', function () { if (previewFor === item) stopPreview(); });
-    b.addEventListener('mouseleave', function () { if (previewFor === item) stopPreview(); });
+    // It stops when you move on to another tile. In a browser it keeps playing when the mouse wanders
+    // off or you click an empty spot (that click is what lets the browser play its sound).
+    b.addEventListener('blur', function (e) {
+      if (previewFor !== item) return;
+      if (!N && !(e.relatedTarget && e.relatedTarget.classList && e.relatedTarget.classList.contains('f'))) return;
+      stopPreview();
+    });
     return b;
   }
 
@@ -602,7 +607,7 @@
         box.appendChild(player);
         var name = el('div', 'pv-name', item.title + (item.year ? '  ·  ' + item.year : ''));
         if (!N && wantedVolume() && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
-          name.appendChild(el('span', 'pv-hint', '🔇 Click the page once for sound'));
+          name.appendChild(el('span', 'pv-hint', '🔇 Click here for sound'));
         } else if (wantedVolume()) player._sound = true;
         box.appendChild(name);
         box.classList.remove('hidden');
@@ -1292,10 +1297,16 @@
     document.body.classList.add('pc');
     // Pointing at a tile highlights it, the same as moving onto it with the remote. Its trailer
     // preview (Suggested row) starts the same way too.
+    // Only once the pointer rests on it for a moment, so sweeping across the screen (say, to click the
+    // trailer window for sound) doesn't jump from tile to tile on the way.
+    var hoverTimer = null;
     document.addEventListener('mouseover', function (e) {
       var t = e.target.closest && e.target.closest('.view.active .f');
+      clearTimeout(hoverTimer);
       if (t && t !== document.activeElement) {
-        try { t.focus({ preventScroll: true }); } catch (err) { t.focus(); }
+        hoverTimer = setTimeout(function () {
+          try { t.focus({ preventScroll: true }); } catch (err) { t.focus(); }
+        }, 250);
       }
     });
     document.querySelectorAll('.row').forEach(function (row) {
