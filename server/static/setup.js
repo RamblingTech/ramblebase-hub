@@ -128,6 +128,7 @@
     document.querySelectorAll('.card[data-sec]').forEach(function (c) {
       if (want(c.getAttribute('data-sec'))) delete c.dataset.dirty;
     });
+    refreshSaveAll();
   }
 
   /* ---------- Settings for: which TV ---------- */
@@ -170,24 +171,60 @@
     });
   }
   function anyDirty() { return !!document.querySelector('.card[data-dirty]'); }
+  // "Save all" at the top: saves every card with unsaved changes (and a new TV name), one after another.
+  function dirtyCards() {
+    return Array.prototype.slice.call(document.querySelectorAll('.card[data-dirty]'));
+  }
+  function cardTitle(c) { var h = $('h2', c); return h ? h.firstChild.textContent.trim() : ''; }
+  function nameChanged() { return !!(view && view.tv.id) && $('#tv-name').value.trim() !== view.tv.name; }
+  function refreshSaveAll() {
+    var names = dirtyCards().map(cardTitle);
+    if (nameChanged()) names.unshift('TV name');
+    $('#save-all').disabled = !names.length;
+    $('#dirty-note').hidden = !names.length;
+    $('#dirty-note').textContent = names.length ? 'Not saved yet: ' + names.join(', ') : '';
+  }
+  function saveAll() {
+    var b = $('#save-all'); b.disabled = true;
+    var steps = dirtyCards().map(function (c) {
+      return c.id === 'appscard' ? saveApps : function () { return save(c.getAttribute('data-sec')); };
+    });
+    if (nameChanged()) steps.unshift(rename);
+    return steps.reduce(function (p, step) { return p.then(step); }, Promise.resolve()).then(function () {
+      refreshSaveAll();
+      var left = dirtyCards().length || nameChanged();
+      hubMsg('#tv-msg', left ? 'Some cards couldn\'t be saved. Their message says why.' : 'Everything is saved.', !left);
+      return !left;
+    });
+  }
+  $('#save-all').addEventListener('click', saveAll);
+  $('#tv-name').addEventListener('input', refreshSaveAll);
+
   function switchTv(id) {
-    if (anyDirty() && !confirm('You have changes you haven\'t saved. Switch TV anyway and lose them?')) {
-      $('#tv-pick').value = tvId; return;
+    if (anyDirty() || nameChanged()) {
+      if (!confirm('Save your changes before switching TV?\n\nOK = save them and switch.  Cancel = stay here.')) {
+        $('#tv-pick').value = tvId; return;
+      }
+      $('#tv-pick').value = tvId;
+      return saveAll().then(function (ok) { if (ok) { $('#tv-pick').value = id; switchTv(id); } });
     }
     tvId = id;
     history.replaceState(null, '', location.pathname + tq());
     document.querySelectorAll('.card[data-dirty]').forEach(function (c) { delete c.dataset.dirty; });
+    refreshSaveAll();
     document.querySelectorAll('.card .msg').forEach(function (m) { m.textContent = ''; m.className = 'msg'; });
     load();
     loadApps();
   }
   $('#tv-pick').addEventListener('change', function () { switchTv($('#tv-pick').value); });
-  $('#tv-rename').addEventListener('click', function () {
-    api('POST', '/api/setup' + tq(), { tvname: { name: $('#tv-name').value } }).then(function (v) {
+  function rename() {
+    return api('POST', '/api/setup' + tq(), { tvname: { name: $('#tv-name').value } }).then(function (v) {
       fill(v, 'tvname');
       hubMsg('#tv-msg', 'Renamed.', true);
+      refreshSaveAll();
     }).catch(function (e) { hubMsg('#tv-msg', e.message, false); });
-  });
+  }
+  $('#tv-rename').addEventListener('click', rename);
   $('#tv-forget').addEventListener('click', function () {
     if (!confirm('Forget "' + view.tv.name + '"? Its settings are deleted. If the stick connects again it starts blank.')) return;
     api('DELETE', '/api/setup/tvs/' + encodeURIComponent(tvId)).then(function () { switchTv(''); })
@@ -238,6 +275,7 @@
     var c = card(sec);
     c.dataset.dirty = '1';
     msg(sec, 'Not saved yet. Press Save when you\'re done.', 'note');
+    refreshSaveAll();
   }
   window.addEventListener('beforeunload', function (e) {
     if (document.querySelector('.card[data-dirty]')) { e.preventDefault(); e.returnValue = ''; }
@@ -670,18 +708,21 @@
   function appsDirty() {
     $('#appscard').dataset.dirty = '1';
     hubMsg('#apps-msg', 'Not saved yet. Press Save when you\'re done.', 'note');
+    refreshSaveAll();
   }
-  $('#apps-save').addEventListener('click', function () {
+  function saveApps() {
     var b = $('#apps-save'); b.disabled = true;
     var apps = appItems.filter(function (a) { return a.shown; })
       .map(function (a) { return { name: a.name, package: a.package, web: (a.web || '').trim() }; });
-    api('POST', '/api/setup/apps' + tq(), { apps: apps }).then(function () {
+    return api('POST', '/api/setup/apps' + tq(), { apps: apps }).then(function () {
       delete $('#appscard').dataset.dirty;
       hubMsg('#apps-msg', 'Saved. The TV shows the new Watch row within 5 minutes.', true);
+      refreshSaveAll();
       return loadApps();
     }).catch(function (e) { hubMsg('#apps-msg', e.message, false); })
       .then(function () { b.disabled = false; });
-  });
+  }
+  $('#apps-save').addEventListener('click', saveApps);
 
   load();
   loadHub();
