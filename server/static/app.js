@@ -524,7 +524,8 @@
     var k = item.src + ':' + (item.key || item.id);
     if (!trailerCache[k]) {
       trailerCache[k] = getJSON('/api/trailer?src=' + item.src + '&key=' + encodeURIComponent(item.key || item.id))
-        .catch(function () { return { kind: 'none' }; });
+        .catch(function () { return { kind: 'none' }; })
+        .then(function (t) { if (t.kind === 'none') delete trailerCache[k]; return t; });   // ask again next time
     }
     return trailerCache[k];
   }

@@ -29,7 +29,8 @@ SECTION = {"weather": "location", "cameras": "frigate", "requests": "seerr", "pl
 
 # Secrets: name -> (.env variable, key in secrets.yaml)
 SECRETS = {"seerr": ("SEERR_API_KEY", "seerr_api_key"), "plex": ("PLEX_TOKEN", "plex_token"),
-           "jellyfin": ("JELLYFIN_API_KEY", "jellyfin_api_key")}
+           "jellyfin": ("JELLYFIN_API_KEY", "jellyfin_api_key"),
+           "tmdb": ("TMDB_API_KEY", "tmdb_api_key")}      # optional: trailers for the Suggested rows
 
 
 # ---------- first start ----------

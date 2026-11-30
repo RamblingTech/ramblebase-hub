@@ -15,8 +15,9 @@ A Fire TV home screen that's actually yours, served from your own homelab.
   shows up on the Watch row by itself when you come back, and you can switch apps off or reorder them on the settings page.
 - **Plex and Jellyfin rows:** Continue Watching, Recently Added, and **Suggested** (unwatched, well-rated picks).
   Rest on a Suggested tile and its trailer plays quietly behind the home screen; press it for the summary,
-  **Play trailer** and **Watch**. Trailers come from what Plex and Jellyfin already have: Jellyfin's YouTube
-  trailer links, or trailers saved next to your movies (mp4).
+  **Play trailer** and **Watch**. Plex usually has no trailers of its own, so paste a free **TMDB** key in the
+  settings page's **Trailers** card and each title gets its official YouTube trailer (only titles in your library).
+  Without a key it uses what Plex and Jellyfin have: Jellyfin's YouTube links, or trailers saved next to your movies.
 - **A Homelab screen, like Heimdall:** pick from about 100 homelab apps and each becomes a tile with its
   icon and an up/down check. About 30 of them also show live numbers, Heimdall-style: Proxmox, TrueNAS,
   Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Bazarr, AdGuard, Pi-hole, Technitium, qBittorrent,

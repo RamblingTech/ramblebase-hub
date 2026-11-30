@@ -103,6 +103,11 @@
       $('#l-lat').value = v.location.lat;
       $('#l-lon').value = v.location.lon;
     }
+    if (want('tmdb')) {
+      keyField($('#tm-key'), v.tmdb.key);
+      $('#tm-chip').textContent = v.tmdb.key ? 'On' : 'Off';
+      $('#tm-chip').className = 'chip' + (v.tmdb.key ? ' on' : '');
+    }
     Object.keys(READY_KEY).forEach(function (sec) {
       if (want(sec)) $('.on', card(sec)).checked = !!v[sec].enabled;
       setChip(sec);   // every chip, so "Needs setup" / "On" stays right
@@ -322,6 +327,7 @@
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,
                                screen_edges: $('#g-edges').value, standby: $('#g-sb').checked,
                                quiet_enabled: $('#g-qon').checked, quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
+      case 'tmdb': return { new_key: $('#tm-key').value };
       case 'location': return { enabled: enabled, name: $('#l-name').value, lat: $('#l-lat').value, lon: $('#l-lon').value };
     }
   }

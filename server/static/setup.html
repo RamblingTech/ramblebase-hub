@@ -325,6 +325,21 @@
     </div>
   </div>
 
+  <!-- TRAILERS (TMDB) -->
+  <div class="card" data-sec="tmdb">
+    <div class="head"><h2>Trailers (optional)<small>Trailers for the Suggested rows: the muted preview and Play trailer.
+      Only for movies and shows already in your Plex or Jellyfin.</small></h2>
+      <span class="chip" id="tm-chip"></span></div>
+    <div class="body"><div class="fields">
+      <p class="help">Plex usually has no trailers of its own, so RambleBase looks each title up on TMDB (a free movie
+        database) and plays its official YouTube trailer. Get a free key: make an account at
+        <code>themoviedb.org</code>, then <b>Settings → API → Request an API key</b> (choose Personal). Paste either the
+        <b>API Key</b> or the long <b>API Read Access Token</b>. Without a key, everything else still works.</p>
+      <label for="tm-key">TMDB API key</label><input id="tm-key" type="password" autocomplete="off">
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
   <!-- WEATHER -->
   <div class="card" data-sec="location">
     <div class="head"><h2>Weather<small>Temperature on the home screen and the camera screen. Free, no account needed.</small></h2>

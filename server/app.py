@@ -950,16 +950,76 @@ async def _plex_suggested() -> list:
 
 # ---------- Trailers (Suggested row: muted preview while you rest on a tile, and "Play trailer") ----------
 #
-# Only what Plex and Jellyfin already have:
+# Where a trailer comes from, first one that has it:
 #   Plex      a trailer saved with the movie (an "extra"), if it's a format browsers play (mp4 / m4v / webm)
-#   Jellyfin  its YouTube trailer link (most movies have one), or a trailer saved with the movie
+#   Jellyfin  its YouTube trailer link, or a trailer saved with the movie
+#   TMDB      (optional free key on the settings page) the official YouTube trailer, looked up by the
+#             TMDB number Plex and Jellyfin already keep for each title. Only for titles in your library.
 # Saved trailers are passed through this server, so the TV never sees your Plex token or Jellyfin key.
 
 YT_RE = re.compile(r"(?:youtube\.com/(?:watch\?v=|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})")
 PLAYABLE = (".mp4", ".m4v", ".webm", ".mov")
 
 
+async def _tmdb(path: str, params: dict | None = None, key: str = ""):
+    """TMDB accepts either the short API key (v3) or the long Read Access Token (v4); both are free."""
+    key = key or secret("tmdb")
+    params = dict(params or {})
+    headers = {"Accept": "application/json"}
+    if len(key) > 40:
+        headers["Authorization"] = f"Bearer {key}"
+    else:
+        params["api_key"] = key
+    async with httpx.AsyncClient(timeout=8) as c:
+        r = await c.get("https://api.themoviedb.org/3" + path, params=params, headers=headers)
+        r.raise_for_status()
+        return r.json()
+
+
+async def _tmdb_trailer(kind: str, tmdb_id: str = "", imdb_id: str = "") -> dict:
+    """kind = movie or tv. The best YouTube trailer: official English trailers first, then teasers."""
+    if not secret("tmdb"):
+        return {"kind": "none"}
+    try:
+        if not tmdb_id and imdb_id:
+            found = await _tmdb(f"/find/{imdb_id}", {"external_source": "imdb_id"})
+            hits = found.get("movie_results" if kind == "movie" else "tv_results") or []
+            tmdb_id = str(hits[0]["id"]) if hits else ""
+        if not tmdb_id:
+            return {"kind": "none"}
+        vids = (await _tmdb(f"/{kind}/{tmdb_id}/videos", {"include_video_language": "en,null"})).get("results") or []
+    except Exception:
+        return {"kind": "none"}
+    vids = [v for v in vids if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser") and v.get("key")]
+    vids.sort(key=lambda v: (v.get("type") != "Trailer", not v.get("official"), v.get("iso_639_1") not in ("en", None)))
+    return {"kind": "youtube", "id": vids[0]["key"]} if vids else {"kind": "none"}
+
+
+def _guid_ids(guids) -> tuple[str, str]:
+    tmdb = imdb = ""
+    for g in guids or []:
+        gid = str(g.get("id") if isinstance(g, dict) else g)
+        if gid.startswith("tmdb://"):
+            tmdb = gid[7:]
+        elif gid.startswith("imdb://"):
+            imdb = gid[7:]
+    return tmdb, imdb
+
+
 async def _plex_trailer(key: str) -> dict:
+    found = await _plex_saved_trailer(key)
+    if found["kind"] != "none" or not secret("tmdb"):
+        return found
+    meta = ((await _plex(f"/library/metadata/{key}", includeGuids="1") or {}).get("Metadata") or [{}])[0]
+    if meta.get("type") in ("season", "episode"):        # use the show's own trailer
+        show = meta.get("grandparentRatingKey") or meta.get("parentRatingKey")
+        if show:
+            meta = ((await _plex(f"/library/metadata/{show}", includeGuids="1") or {}).get("Metadata") or [{}])[0]
+    tmdb, imdb = _guid_ids(meta.get("Guid"))
+    return await _tmdb_trailer("movie" if meta.get("type") == "movie" else "tv", tmdb, imdb)
+
+
+async def _plex_saved_trailer(key: str) -> dict:
     mc = await _plex(f"/library/metadata/{key}/extras") or {}
     for m in mc.get("Metadata", []):
         if m.get("subtype") != "trailer" and str(m.get("extraType")) != "1":
@@ -984,7 +1044,8 @@ async def _jf_trailer(item_id: str) -> dict:
                             {"userId": uid})
         if loc:
             return {"kind": "video", "url": f"/api/trailer/jf?id={loc[0]['Id']}"}
-    return {"kind": "none"}
+    ids = {k.lower(): str(v) for k, v in (m.get("ProviderIds") or {}).items()}
+    return await _tmdb_trailer("movie" if m.get("Type") == "Movie" else "tv", ids.get("tmdb", ""), ids.get("imdb", ""))
 
 
 @app.get("/api/trailer")
@@ -1657,6 +1718,8 @@ def _clean_key(v) -> str:
     """Forgiving paste: accept a bare key/token, "X-Plex-Token=abc", or a whole address with the
     token in it, and return just the token."""
     v = str(v or "").strip().strip('"').strip("'")
+    if v.lower().startswith("bearer "):
+        v = v[7:]
     m = re.search(r"(?:X-Plex-Token|api_key|apikey|token)=([^&#\s]+)", v, re.I)
     if m:
         v = m.group(1)
@@ -1688,6 +1751,7 @@ def _setup_view(tid: str = "") -> dict:
                     "screen_edges": tv["screen_edges"], "standby": tv["standby"],
                     "quiet_enabled": tv["quiet_hours"]["enabled"],
                     "quiet_start": tv["quiet_hours"]["start"], "quiet_end": tv["quiet_hours"]["end"]},
+        "tmdb": {"key": settings.secret_source("tmdb")},
         "location": {"enabled": switched_on(c, "location"), "name": loc.get("name", ""),
                      "lat": loc.get("lat", ""), "lon": loc.get("lon", "")},
         "frigate": {"enabled": switched_on(c, "frigate"), "url": fr.get("url", ""),
@@ -1784,6 +1848,10 @@ async def api_setup_save(request: Request):
         })
     if "theme" in b:
         ch["theme"] = _theme_from(b["theme"])
+    if "tmdb" in b:
+        new_key = _clean_key((b["tmdb"] or {}).get("new_key"))
+        if new_key:
+            ch.setdefault("secrets", {})["tmdb"] = new_key
     if "location" in b:
         l = b["location"]
         lat, lon = str(l.get("lat", "")).strip(), str(l.get("lon", "")).strip()
@@ -1948,6 +2016,18 @@ async def api_setup_test(name: str, request: Request):
                                                 "connections from this server (LISTEN 0.0.0.0 in upsd.conf)."}
             return {"ok": True, "message": f"UPS found: {u['charge']}% charged"
                                            + (", on battery" if u["on_battery"] else ", on mains power") + "."}
+        if name == "tmdb":
+            key = _clean_key(b.get("new_key")) or secret("tmdb")
+            if not key:
+                return {"ok": False, "message": "Paste your TMDB API key first."}
+            try:
+                await _tmdb("/movie/550/videos", key=key)     # any movie will do
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 401:
+                    return {"ok": False, "message": "TMDB says that key isn't valid. Copy it again from "
+                                                    "themoviedb.org > Settings > API."}
+                raise
+            return {"ok": True, "message": "Works. Press Save, and the Suggested rows get trailers."}
         if name == "location":
             q = str(b.get("name", "")).strip()
             if not q:
