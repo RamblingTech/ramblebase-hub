@@ -138,11 +138,12 @@ public class RambleService extends AccessibilityService {
             if (!getPackageName().contentEquals(pkg)) inSettings = false;
             return;
         }
-        // Amazon's Settings screen lives in the same app as its home screen.
-        // Let Settings (and anything opened from it) stay; bounce everything else.
+        // Amazon's Settings screen and its search/keyboard screen (used by the Appstore's search box)
+        // live in the same app as its home screen. Let those (and anything opened from them) stay;
+        // bounce everything else.
         CharSequence cls = event.getClassName();
         String c = cls == null ? "" : cls.toString();
-        if (c.contains("Settings")) {
+        if (c.contains("Settings") || c.toLowerCase().contains("search")) {
             inSettings = true;
             return;
         }
