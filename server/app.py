@@ -719,7 +719,9 @@ def _jf_item(m: dict) -> dict:
     pct = ((m.get("UserData") or {}).get("PlayedPercentage") or 0) / 100
     return {"title": title, "sub": sub, "id": m.get("Id"),
             "poster": f"/api/jellyfin/img?id={img}" if img else None,
-            "progress": round(pct, 3)}
+            "progress": round(pct, 3),
+            # The same item in Jellyfin's web page, for when the home screen is open on a computer.
+            "web": f"{jellyfin_url()}/web/#/details?id={m.get('Id')}" if m.get("Id") else f"{jellyfin_url()}/web/"}
 
 
 @app.get("/api/jellyfin/rows")
@@ -808,6 +810,9 @@ def _plex_item(m: dict, mid: str | None) -> dict:
         "progress": round(off / dur, 3) if dur and off else 0,
         "uri": (f"plex://server://{mid}/com.plexapp.plugins.library/library/metadata/{key}"
                 if mid and key else None),
+        # The same item in Plex's web page, for when the home screen is open on a computer.
+        "web": (f"{_plex_url()}/web/index.html#!/server/{mid}/details?key=%2Flibrary%2Fmetadata%2F{key}"
+                if mid and key else f"{_plex_url()}/web"),
     }
 
 

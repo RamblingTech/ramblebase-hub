@@ -421,6 +421,7 @@
     b.addEventListener('click', open ? function () { open(item); } : function () {
       if (N && N.openPlex) { if (!N.openPlex(item.uri || '')) toast("Couldn't open Plex", true); }
       else if (N && N.launch) N.launch('com.plexapp.android');
+      else if (item.web) window.open(item.web, '_blank');      // on a computer: that item in Plex's web page
       else toast('Would open ' + item.title + ' in Plex');
     });
     return b;
@@ -626,6 +627,7 @@
   // where the same item is first in its own Continue Watching row.
   function openJellyfin(item) {
     if (N && N.launch) N.launch('org.jellyfin.androidtv');
+    else if (item.web) window.open(item.web, '_blank');        // on a computer: that item in Jellyfin's web page
     else toast('Would open Jellyfin for ' + item.title);
   }
 
