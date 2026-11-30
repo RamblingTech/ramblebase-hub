@@ -401,7 +401,18 @@ async def fetch_homeassistant(item, sec=None):
 
 async def fetch_frigate(item, sec=None):
     async with _client(item) as c:
-        st = _ok(await c.get("/api/stats")).json()
+        r = await c.get("/api/stats")
+        if r.status_code in (401, 403):
+            # The login port (8971): log in, Frigate hands back a cookie, then try again.
+            user, pw = item.get("username") or "", _s(item, sec, "password")
+            if not user or not pw:
+                raise PermissionError("This is Frigate's login port. Use port 5000 (no login), "
+                                      "or fill in a Frigate username and password.")
+            login = await c.post("/api/login", json={"user": user, "password": pw})
+            if login.status_code not in (200, 204):
+                raise PermissionError("Frigate answered, but rejected the username or password.")
+            r = await c.get("/api/stats")
+        st = _ok(r, "login").json()
     cams = st.get("cameras") or {}
     live = sum(1 for v in cams.values() if (v.get("camera_fps") or 0) > 0)
     dets = [d.get("inference_speed") for d in (st.get("detectors") or {}).values() if d.get("inference_speed")]

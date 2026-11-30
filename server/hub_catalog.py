@@ -233,7 +233,12 @@ LIVE = {
                              placeholder="sensor.living_room_temperature, lock.front_door",
                              help="Their names and values appear on the tile. Leave blank for a count of everything.")],
                       "Up to 4 of your sensors, switches or locks, or a count of everything."),
-    "frigate": ([], "Cameras streaming, detector speed, and uptime."),
+    "frigate": ([Field("username", "Username (only for the login port 8971)"),
+                 Field("password", "Password (only for the login port 8971)", "password",
+                       help="Port 5000 (http://FRIGATE-IP:5000) needs no login, so leave these blank. "
+                            "Use them only if you connect to 8971."),
+                 SSL_FIELD],
+                "Cameras streaming, detector speed, and uptime."),
     "unifi": ([KEY("API key", "In UniFi Network, click the plug icon (Integrations) in the narrow icon bar on the far left, "
                               "or open https://YOUR-CONSOLE-IP/network/default/integrations. Then Create New API Key. "
                               "Older versions: Settings > Control Plane > Integrations. Log in as the owner or a super "
