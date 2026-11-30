@@ -70,7 +70,7 @@ CATALOG = [
     App("webmin", "Webmin", "Servers and storage", 10000, "webmin", "https"),
 
     # Media
-    App("plex", "Plex", "Media", 32400, "plex"),
+    App("plex", "Plex", "Media", 32400, "plex-alt"),
     App("jellyfin", "Jellyfin", "Media", 8096, "jellyfin"),
     App("emby", "Emby", "Media", 8096, "emby"),
     App("tautulli", "Tautulli", "Media", 8181, "tautulli"),
