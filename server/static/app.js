@@ -51,6 +51,8 @@
       startStandby();
     } else if (name === 'guide') {
       loadGuide();
+    } else if (name === 'lab') {
+      loadLab(true);
     }
   }
 
@@ -114,6 +116,7 @@
   /* Back button (called by the native app). Returns true if handled. */
   window.rbBack = function () {
     if (!$('#confirm').classList.contains('hidden')) { closeConfirm(); return true; }
+    if (current === 'labd') { show('lab'); return true; }
     if (current !== 'home') { show('home'); return true; }
     return true;
   };
@@ -158,6 +161,7 @@
   function applyFeatures() {
     $('#go-requests').classList.toggle('hidden', !on('requests'));
     $('#go-cameras').classList.toggle('hidden', !on('cameras'));
+    $('#go-lab').classList.toggle('hidden', !on('hub'));
     if (!on('weather')) $('#weather').innerHTML = '';
     if (!on('status')) $('#status').innerHTML = '';
     if (!on('ups')) { $('#ups').textContent = ''; $('#ups').className = 'ups'; }
@@ -272,6 +276,7 @@
 
   $('#go-requests').addEventListener('click', function () { show('requests'); });
   $('#go-cameras').addEventListener('click', function () { show('standby'); });
+  $('#go-lab').addEventListener('click', function () { show('lab'); });
   $('#go-settings').addEventListener('click', function () {
     if (N && N.openSettings) N.openSettings(); else toast('Settings open on the Fire Stick only');
   });
@@ -453,6 +458,123 @@
       });
     }).catch(function () {});
   }
+
+  /* ---------------- Homelab screen (Heimdall-style tiles) ---------------- */
+  var labFocusId = null, labDetailId = null;
+
+  function appIcon(icon, name) {
+    // The app's logo if there is one, otherwise its first letter in a badge.
+    var letter = el('div', 'lab-letter', (name || '?').charAt(0).toUpperCase());
+    if (!icon) return letter;
+    var img = el('img', 'lab-icon');
+    img.alt = '';
+    img.onerror = function () { img.replaceWith(letter); };
+    img.src = '/api/icon/' + icon + '.png';
+    return img;
+  }
+
+  function labCard(t) {
+    var b = el('button', 'lab-card f ' + t.status);
+    b.setAttribute('data-id', t.id);
+    var top = el('div', 'lab-top');
+    top.appendChild(appIcon(t.icon, t.name));
+    top.appendChild(el('div', 'lab-name', t.name));
+    top.appendChild(el('span', 'dot ' + t.status));
+    b.appendChild(top);
+    b.appendChild(el('div', 'lab-big', t.big));
+    (t.lines || []).slice(0, 2).forEach(function (l) { b.appendChild(el('div', 'lab-line', l)); });
+    b.addEventListener('click', function () {
+      labFocusId = t.id;
+      if (t.detail) openLabDetail(t.id);
+      else if (!N && t.url) window.open(t.url, '_blank');     // in a PC browser: open the app, like Heimdall
+      else toast(t.name + ': ' + t.big + (t.lines && t.lines[0] ? ' · ' + t.lines[0] : ''), t.status === 'bad');
+    });
+    return b;
+  }
+
+  function loadLab(first) {
+    getJSON('/api/hub').then(function (tiles) {
+      if (current !== 'lab') return;
+      var box = $('#lab-groups');
+      var keep = (document.activeElement && document.activeElement.getAttribute('data-id')) || labFocusId;
+      box.innerHTML = '';
+      if (!tiles.length) {
+        box.appendChild(el('div', 'lab-empty', 'No apps yet. Add them on the settings page: http://<this server>:8088/setup'));
+        return;
+      }
+      var cats = [], byCat = {};
+      tiles.forEach(function (t) {
+        if (!byCat[t.category]) { byCat[t.category] = []; cats.push(t.category); }
+        byCat[t.category].push(t);
+      });
+      cats.forEach(function (c) {
+        box.appendChild(el('h2', 'lab-cat', c));
+        var grid = el('div', 'lab-grid');
+        byCat[c].forEach(function (t) { grid.appendChild(labCard(t)); });
+        box.appendChild(grid);
+      });
+      var bad = tiles.filter(function (t) { return t.status === 'bad'; }).length;
+      $('#lab-sum').textContent = tiles.length + ' apps · ' + (bad ? bad + ' need attention' : 'all good');
+      var again = keep && box.querySelector('[data-id="' + keep + '"]');
+      if (again) again.focus(); else if (first) focusFirst();
+    }).catch(function (e) { toast("Couldn't load the Homelab screen: " + e.message, true); });
+  }
+  setInterval(function () { if (current === 'lab') loadLab(false); }, 30000);
+
+  function openLabDetail(id) {
+    labDetailId = id;
+    show('labd');
+    $('#labd-body').innerHTML = '';
+    $('#labd-head').innerHTML = '';
+    $('#labd-sub').textContent = 'Loading…';
+    loadLabDetail(true);
+  }
+
+  function loadLabDetail(first) {
+    var id = labDetailId;
+    getJSON('/api/hub/' + id + '/detail').then(function (d) {
+      if (current !== 'labd' || id !== labDetailId) return;
+      var head = $('#labd-head');
+      head.innerHTML = '';
+      head.appendChild(appIcon(d.icon, d.name));
+      head.appendChild(el('span', null, d.name));
+      var sub = $('#labd-sub');
+      sub.innerHTML = '';
+      if (!N && d.url) {   // PC browser: a button to open the app's own page
+        var open = el('button', 'labd-open f', 'Open ' + d.name + ' ↗');
+        open.addEventListener('click', function () { window.open(d.url, '_blank'); });
+        sub.appendChild(open);
+      }
+      // Keep the remote on the same row after a refresh.
+      var rows = Array.prototype.slice.call(document.querySelectorAll('#labd-body tr.f'));
+      var at = rows.indexOf(document.activeElement);
+      var body = $('#labd-body');
+      body.innerHTML = '';
+      d.sections.forEach(function (sec) {
+        body.appendChild(el('h2', 'lab-sec', sec.title));
+        var table = el('table', 'lab-table');
+        var hr = el('tr');
+        hr.appendChild(el('th'));
+        sec.columns.forEach(function (c) { hr.appendChild(el('th', null, c)); });
+        table.appendChild(hr);
+        sec.rows.forEach(function (r) {
+          var tr = el('tr', 'f ' + (r.status === 'off' ? 'off' : ''));
+          tr.tabIndex = 0;
+          var td = el('td');
+          td.appendChild(el('span', 'dot ' + r.status));
+          tr.appendChild(td);
+          r.cells.forEach(function (c) { tr.appendChild(el('td', null, c)); });
+          table.appendChild(tr);
+        });
+        body.appendChild(table);
+      });
+      var now = document.querySelectorAll('#labd-body tr.f');
+      if (at >= 0 && now[at]) now[at].focus(); else if (first) focusFirst();
+    }).catch(function (e) {
+      if (current === 'labd') { $('#labd-sub').textContent = e.message; }
+    });
+  }
+  setInterval(function () { if (current === 'labd') loadLabDetail(false); }, 15000);
 
   /* ---------------- Jellyfin rows ---------------- */
   // The Jellyfin TV app can't be opened straight to one movie, so a poster opens the Jellyfin app,

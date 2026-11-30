@@ -16,6 +16,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+import hub
+import hub_catalog
 import settings
 from settings import (CONFIG_PATH, features, jellyfin_url, load_config, plex_url, secret, status_servers,
                       switched_on, tunarr_url)
@@ -58,7 +60,7 @@ async def api_config():
     fr = c.get("frigate") or {}
     on = features(c)
     return {
-        "features": on,
+        "features": {**on, "hub": bool(hub.items(c))},
         "location": c.get("location", {}).get("name", ""),
         "idle_minutes": c.get("idle_minutes", 10),
         "quiet_hours": c.get("quiet_hours", {"start": "23:00", "end": "06:00"}),
@@ -853,6 +855,149 @@ async def background(name: str):
             _bg_cache.clear()
         _bg_cache[key] = data
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+# ---------- Homelab screen (Heimdall-style tiles) ----------
+
+def _hub_public(it: dict) -> dict:
+    app_ = hub_catalog.BY_ID[it["app"]]
+    return {"id": it["id"], "app": it["app"], "name": it.get("name") or app_.name, "url": it.get("url", ""),
+            "icon": app_.icon, "category": app_.category, "stats": app_.stats}
+
+
+@app.get("/api/hub")
+async def api_hub():
+    """Every tile with its live status, in the order they're saved."""
+    async def one(it):
+        return {**_hub_public(it), **await cached(f"hub:{it['id']}", 20, lambda: hub.card(it))}
+    return await asyncio.gather(*[one(i) for i in hub.items()])
+
+
+@app.get("/api/hub/{item_id}/detail")
+async def api_hub_detail(item_id: str):
+    it = hub.find(item_id)
+    if not it:
+        raise HTTPException(404, "No such tile")
+    try:
+        sections = await cached(f"hubd:{item_id}", 10, lambda: hub.detail(it))
+    except Exception as e:
+        raise HTTPException(502, hub._explain(e, it.get("url", "")))
+    return {**_hub_public(it), "sections": sections or []}
+
+
+ICON_DIR = CONFIG_PATH.parent / "icons"
+ICON_SOURCES = ["https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/{}.png",
+                "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/{}.png"]
+
+
+@app.get("/api/icon/{name}.png")
+async def api_icon(name: str):
+    """App icons, downloaded once from the dashboard-icons collection and kept in config/icons."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", name):
+        raise HTTPException(404, "No icon")
+    path, missing = ICON_DIR / f"{name}.png", ICON_DIR / f"{name}.missing"
+    if not path.exists():
+        if missing.exists() and time.time() - missing.stat().st_mtime < 86400:
+            raise HTTPException(404, "No icon")
+        data = None
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+            for src in ICON_SOURCES:
+                try:
+                    r = await c.get(src.format(name))
+                    if r.status_code == 200 and r.content[:4] == b"\x89PNG":
+                        data = r.content
+                        break
+                except httpx.HTTPError:
+                    continue
+        try:
+            ICON_DIR.mkdir(exist_ok=True)
+            if data:
+                path.write_bytes(data)
+            else:
+                missing.touch()
+        except OSError:
+            pass
+        if not data:
+            raise HTTPException(404, "No icon")
+        return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=604800"})
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=604800"})
+
+
+@app.get("/api/setup/hub")
+async def api_setup_hub(request: Request):
+    _check_pin(request)
+    out = []
+    for it in hub.items():
+        keys = {k: bool(hub.secret(it["id"], k)) for k in hub.secret_fields(it["app"])}
+        out.append({**{k: v for k, v in it.items()}, **_hub_public(it), "secrets_set": keys})
+    return {"items": out, "catalog": hub_catalog.as_json()}
+
+
+def _hub_from_body(b: dict) -> tuple[dict, dict]:
+    app_id = str(b.get("app") or "")
+    if app_id not in hub_catalog.BY_ID:
+        raise HTTPException(400, "Unknown app")
+    a = hub_catalog.BY_ID[app_id]
+    item_id = str(b.get("id") or "") or hub.new_id()
+    if not hub.ID_RE.match(item_id):
+        raise HTTPException(400, "Bad tile id")
+    url = _clean_url(b.get("url"))
+    if not url:
+        raise HTTPException(400, "Type the app's address, for example http://192.168.1.10:8080")
+    item = {"id": item_id, "app": app_id, "name": str(b.get("name") or a.name).strip()[:40], "url": url}
+    sec = {}
+    for f in a.fields:
+        if f.kind == "password":
+            sec[f.key] = _clean_key(b.get(f.key))
+        elif f.kind == "checkbox":
+            item[f.key] = bool(b.get(f.key))
+        else:
+            item[f.key] = str(b.get(f.key) or "").strip()
+    return item, sec
+
+
+@app.post("/api/setup/hub")
+async def api_setup_hub_save(request: Request):
+    _check_pin(request)
+    item, sec = _hub_from_body(await request.json())
+    try:
+        await asyncio.to_thread(hub.save_item, item, sec)
+    except OSError as e:
+        raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
+    _cache.pop(f"hub:{item['id']}", None)
+    _cache.pop(f"hubd:{item['id']}", None)
+    return {"ok": True, "id": item["id"]}
+
+
+@app.post("/api/setup/hub/test")
+async def api_setup_hub_test(request: Request):
+    _check_pin(request)
+    item, sec = _hub_from_body(await request.json())
+    sec = {k: v for k, v in sec.items() if v}          # blank = use the saved one
+    c = await hub.card(item, sec)
+    if c.get("error"):
+        return {"ok": False, "message": c["error"]}
+    if not hub_catalog.BY_ID[item["app"]].stats:
+        return {"ok": c["status"] == "good",
+                "message": "It answered. The tile will show it as up." if c["status"] == "good"
+                else "Nothing answered at that address. Check the IP and port."}
+    return {"ok": c["status"] != "bad" or c["big"] != "Can't connect",
+            "message": f"Works: {c['big']} · " + " · ".join(c.get("lines") or [])}
+
+
+@app.post("/api/setup/hub/{item_id}/move")
+async def api_setup_hub_move(item_id: str, request: Request):
+    _check_pin(request)
+    step = -1 if (await request.json()).get("dir") == "up" else 1
+    await asyncio.to_thread(hub.move_item, item_id, step)
+    return {"ok": True}
+
+
+@app.delete("/api/setup/hub/{item_id}")
+async def api_setup_hub_delete(item_id: str, request: Request):
+    _check_pin(request)
+    await asyncio.to_thread(hub.delete_item, item_id)
+    return {"ok": True}
 
 
 # ---------- Settings page (/setup) ----------

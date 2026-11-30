@@ -10,6 +10,9 @@ A Fire TV home screen that's actually yours, served from your own homelab.
   No cameras? Standby is a big drifting clock instead.
 - **Your own Live TV channels** with a TV guide (Tunarr).
 - **Plex and Jellyfin rows:** Continue Watching and Recently Added.
+- **A Homelab screen, like Heimdall:** pick from about 100 homelab apps and each becomes a tile with its
+  icon and an up/down check. **Proxmox** and **TrueNAS** also show live numbers (VMs running, CPU, RAM,
+  pool health, space, alerts), with a details page for each.
 - **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
 - **One-command updates.** Run `./scripts/update.sh` and every TV picks up the new version, no reinstalling.
 
@@ -150,6 +153,29 @@ off Amazon's screensaver. Run it again any time to repair a stick.
 - Open an app, press **Home** → back to RambleBase.
 - Leave it alone for `idle_minutes` (10 by default) with nothing playing → standby comes up.
   Any button → back home.
+
+---
+
+## Homelab screen: adding your apps
+
+On the settings page, open **Homelab apps** → **+ Add an app**, pick an app (or search), type its address,
+press **Test**, then **Save**. On the TV, open the **Homelab** tile. In a PC browser, clicking a tile opens
+that app, like Heimdall.
+
+**Proxmox (live stats), read-only token:**
+
+1. *Datacenter → Permissions → API Tokens → Add*: User `root@pam`, Token ID `ramblebase`. Copy the
+   **Token ID** (`root@pam!ramblebase`) and the **Secret** (shown only once).
+2. *Datacenter → Permissions → Add → API Token Permission*: Path `/`, your token, Role **PVEAuditor**.
+   That role can look but never change anything.
+3. Address: `https://PROXMOX-IP:8006`
+
+**TrueNAS (live stats):** your user icon (top right) → *My API Keys* → *Add*. Use an `https://` address:
+TrueNAS switches off any API key that's used over plain http. Works with TrueNAS 25.04 and newer
+(including 26, which removed the old API).
+
+Icons come from the free [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) collection and
+are saved in `config/icons` the first time they're used.
 
 ---
 

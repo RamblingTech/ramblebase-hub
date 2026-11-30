@@ -57,6 +57,19 @@
   .results span { display: inline-block; margin: 6px 6px 0 0; }
   #pin { max-width: 360px; }
   footer { color: var(--muted); font-size: 14px; margin-top: 30px; }
+  /* Homelab apps */
+  .hub-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .hub-row .who { flex: 1; min-width: 0; }
+  .hub-row .who b { display: block; }
+  .hub-row .who small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ico { width: 36px; height: 36px; border-radius: 8px; object-fit: contain; flex: none; }
+  .ico.letter { background: #22382d; color: var(--green); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .hub-cat { margin: 18px 0 8px; color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: .06em; }
+  .hub-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .hub-app { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; }
+  .hub-app .badge { font-size: 11px; color: var(--green); display: block; }
+  .hub-form-head { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; margin-top: 12px; }
+  .hub-empty { color: var(--muted); margin: 0; }
   @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } .grid3 { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -92,6 +105,34 @@
       <div class="buttons"><button class="primary save">Save</button></div>
       <div class="msg"></div>
     </div></div>
+  </div>
+
+  <!-- HOMELAB APPS (Heimdall-style tiles) -->
+  <div class="card" id="hubcard">
+    <div class="head"><h2>Homelab apps<small>Your apps as tiles on the TV's Homelab screen, like Heimdall. Proxmox and TrueNAS also show live numbers.</small></h2>
+      <span class="chip" id="hub-count"></span></div>
+    <div class="body">
+      <div id="hub-list"></div>
+      <div class="buttons"><button class="primary" id="hub-add">+ Add an app</button></div>
+      <div class="msg" id="hub-msg"></div>
+
+      <div id="hub-picker" hidden>
+        <label for="hub-search">Pick an app (or search)</label>
+        <input id="hub-search" type="text" placeholder="proxmox, sonarr, pi-hole, home assistant…" autocomplete="off">
+        <div id="hub-cats"></div>
+        <div class="buttons"><button id="hub-pick-cancel">Cancel</button></div>
+      </div>
+
+      <div id="hub-form" hidden>
+        <div class="hub-form-head" id="hf-head"></div>
+        <p class="help" id="hf-help"></p>
+        <label for="hf-name">Name on the tile</label><input id="hf-name" type="text">
+        <label for="hf-url">Address (what you type in a browser to open it)</label><input id="hf-url" type="text">
+        <div id="hf-fields"></div>
+        <div class="buttons"><button id="hf-test">Test</button><button class="primary" id="hf-save">Save</button><button id="hf-cancel">Cancel</button></div>
+        <div class="msg" id="hf-msg"></div>
+      </div>
+    </div>
   </div>
 
   <!-- WEATHER -->

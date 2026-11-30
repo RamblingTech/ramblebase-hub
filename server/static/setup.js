@@ -39,6 +39,7 @@
   $('#pin-go').addEventListener('click', function () {
     try { sessionStorage.setItem('rb-pin', $('#pin').value); } catch (e) {}
     load();
+    loadHub();
   });
   $('#pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pin-go').click(); });
 
@@ -257,5 +258,190 @@
     }).catch(function (e) { msg('location', e.message, false); });
   });
 
+  /* ---------- Homelab apps (Heimdall-style tiles) ---------- */
+  var catalog = [], hubItems = [], hubEditing = null;
+  function icoEl(icon, name) {
+    var letter = document.createElement('div');
+    letter.className = 'ico letter';
+    letter.textContent = (name || '?').charAt(0).toUpperCase();
+    if (!icon) return letter;
+    var img = document.createElement('img');
+    img.className = 'ico'; img.alt = '';
+    img.onerror = function () { img.replaceWith(letter); };
+    img.src = '/api/icon/' + icon + '.png';
+    return img;
+  }
+  function hubMsg(id, text, ok) {
+    var m = $(id);
+    m.textContent = text || '';
+    m.className = 'msg' + (text ? (ok === 'note' ? ' note' : ok ? ' ok' : ' bad') : '');
+  }
+  function appById(id) { return catalog.filter(function (a) { return a.id === id; })[0]; }
+
+  function loadHub() {
+    return api('GET', '/api/setup/hub').then(function (r) {
+      catalog = r.catalog; hubItems = r.items;
+      renderHubList();
+    }).catch(function (e) { hubMsg('#hub-msg', e.message, false); });
+  }
+
+  function renderHubList() {
+    var box = $('#hub-list');
+    box.innerHTML = '';
+    $('#hub-count').textContent = hubItems.length ? hubItems.length + ' app' + (hubItems.length === 1 ? '' : 's') : 'None yet';
+    $('#hub-count').className = 'chip' + (hubItems.length ? ' on' : '');
+    if (!hubItems.length) {
+      var p = document.createElement('p');
+      p.className = 'hub-empty';
+      p.textContent = 'No apps yet. Press "+ Add an app" to put your first tile on the TV.';
+      box.appendChild(p);
+      return;
+    }
+    hubItems.forEach(function (it, i) {
+      var row = document.createElement('div');
+      row.className = 'hub-row';
+      row.appendChild(icoEl(it.icon, it.name));
+      var who = document.createElement('div');
+      who.className = 'who';
+      var a = appById(it.app);
+      who.innerHTML = '<b></b><small></small>';
+      who.querySelector('b').textContent = it.name;
+      who.querySelector('small').textContent = (a ? a.name : it.app) + (it.stats ? ' · live stats' : '') + ' · ' + it.url;
+      row.appendChild(who);
+      [['↑', 'Move up', function () { moveHub(it.id, 'up'); }, i === 0],
+       ['↓', 'Move down', function () { moveHub(it.id, 'down'); }, i === hubItems.length - 1],
+       ['Edit', '', function () { openHubForm(appById(it.app), it); }, false],
+       ['Remove', '', function () { removeHub(it); }, false]].forEach(function (x) {
+        var b = document.createElement('button');
+        b.className = 'small'; b.textContent = x[0]; if (x[1]) b.title = x[1]; b.disabled = x[3];
+        b.addEventListener('click', x[2]);
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function moveHub(id, dir) {
+    api('POST', '/api/setup/hub/' + id + '/move', { dir: dir }).then(loadHub)
+      .catch(function (e) { hubMsg('#hub-msg', e.message, false); });
+  }
+  function removeHub(it) {
+    if (!confirm('Remove ' + it.name + ' from the Homelab screen?')) return;
+    api('DELETE', '/api/setup/hub/' + it.id).then(function () {
+      hubMsg('#hub-msg', it.name + ' removed.', true); return loadHub();
+    }).catch(function (e) { hubMsg('#hub-msg', e.message, false); });
+  }
+
+  /* picking an app */
+  function renderPicker() {
+    var q = $('#hub-search').value.trim().toLowerCase();
+    var box = $('#hub-cats');
+    box.innerHTML = '';
+    var cats = [];
+    catalog.forEach(function (a) { if (cats.indexOf(a.category) < 0) cats.push(a.category); });
+    cats.forEach(function (c) {
+      var apps = catalog.filter(function (a) {
+        return a.category === c && (!q || (a.name + ' ' + a.id + ' ' + c).toLowerCase().indexOf(q) >= 0);
+      });
+      if (!apps.length) return;
+      var h = document.createElement('div'); h.className = 'hub-cat'; h.textContent = c; box.appendChild(h);
+      var grid = document.createElement('div'); grid.className = 'hub-apps';
+      apps.forEach(function (a) {
+        var b = document.createElement('button');
+        b.className = 'hub-app';
+        b.appendChild(icoEl(a.icon, a.name));
+        var t = document.createElement('span');
+        t.textContent = a.name;
+        if (a.stats) { var s = document.createElement('span'); s.className = 'badge'; s.textContent = 'Live stats'; t.appendChild(s); }
+        b.appendChild(t);
+        b.addEventListener('click', function () { openHubForm(a, null); });
+        grid.appendChild(b);
+      });
+      box.appendChild(grid);
+    });
+  }
+  $('#hub-add').addEventListener('click', function () {
+    $('#hub-form').hidden = true;
+    $('#hub-picker').hidden = false;
+    $('#hub-search').value = '';
+    renderPicker();
+    $('#hub-search').focus();
+  });
+  $('#hub-search').addEventListener('input', renderPicker);
+  $('#hub-pick-cancel').addEventListener('click', function () { $('#hub-picker').hidden = true; });
+
+  /* the form for one app */
+  function openHubForm(a, it) {
+    if (!a) return;
+    hubEditing = { app: a, item: it };
+    $('#hub-picker').hidden = true;
+    $('#hub-form').hidden = false;
+    var head = $('#hf-head'); head.innerHTML = '';
+    head.appendChild(icoEl(a.icon, a.name));
+    head.appendChild(document.createTextNode((it ? 'Edit ' : 'Add ') + a.name));
+    $('#hf-help').textContent = a.help || (a.stats ? '' : 'The tile shows whether it\'s up. In a PC browser, clicking it opens the app.');
+    $('#hf-name').value = it ? it.name : a.name;
+    $('#hf-url').value = it ? it.url : '';
+    $('#hf-url').placeholder = a.scheme + '://192.168.1.10' + (a.port === 80 || a.port === 443 ? '' : ':' + a.port);
+    var box = $('#hf-fields'); box.innerHTML = '';
+    a.fields.forEach(function (f) {
+      var id = 'hff-' + f.key;
+      if (f.kind === 'checkbox') {
+        var lab = document.createElement('label'); lab.className = 'check';
+        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = id;
+        cb.checked = !!(it && it[f.key]);
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + f.label));
+        box.appendChild(lab);
+      } else {
+        var l = document.createElement('label'); l.setAttribute('for', id); l.textContent = f.label; box.appendChild(l);
+        var inp = document.createElement('input'); inp.id = id; inp.autocomplete = 'off';
+        inp.type = f.kind === 'password' ? 'password' : 'text';
+        if (f.kind === 'password') inp.placeholder = it && it.secrets_set && it.secrets_set[f.key] ? 'Saved. Leave blank to keep it.' : 'Paste it here';
+        else { inp.placeholder = f.placeholder || ''; inp.value = it && it[f.key] ? it[f.key] : ''; }
+        box.appendChild(inp);
+      }
+      if (f.help) { var hp = document.createElement('p'); hp.className = 'help'; hp.style.margin = '6px 0 0'; hp.textContent = f.help; box.appendChild(hp); }
+    });
+    hubMsg('#hf-msg', '');
+    delete $('#hubcard').dataset.dirty;
+    $('#hf-url').focus();
+  }
+  function readHubForm() {
+    var a = hubEditing.app, body = { app: a.id, name: $('#hf-name').value, url: $('#hf-url').value };
+    if (hubEditing.item) body.id = hubEditing.item.id;
+    a.fields.forEach(function (f) {
+      var e = $('#hff-' + f.key);
+      body[f.key] = f.kind === 'checkbox' ? e.checked : e.value;
+    });
+    return body;
+  }
+  $('#hf-test').addEventListener('click', function () {
+    var b = $('#hf-test'); b.disabled = true;
+    hubMsg('#hf-msg', 'Testing…', true);
+    api('POST', '/api/setup/hub/test', readHubForm()).then(function (r) { hubMsg('#hf-msg', r.message, r.ok); })
+      .catch(function (e) { hubMsg('#hf-msg', e.message, false); })
+      .then(function () { b.disabled = false; });
+  });
+  $('#hf-save').addEventListener('click', function () {
+    var b = $('#hf-save'); b.disabled = true;
+    var name = $('#hf-name').value || hubEditing.app.name;
+    api('POST', '/api/setup/hub', readHubForm()).then(function () {
+      delete $('#hubcard').dataset.dirty;
+      $('#hub-form').hidden = true;
+      hubMsg('#hub-msg', name + ' saved. It shows on the TV\'s Homelab screen within about 2 minutes.', true);
+      return loadHub();
+    }).catch(function (e) { hubMsg('#hf-msg', e.message, false); })
+      .then(function () { b.disabled = false; });
+  });
+  $('#hf-cancel').addEventListener('click', function () {
+    $('#hub-form').hidden = true;
+    delete $('#hubcard').dataset.dirty;
+  });
+  $('#hub-form').addEventListener('input', function () {
+    $('#hubcard').dataset.dirty = '1';
+    hubMsg('#hf-msg', 'Not saved yet. Press Save when you\'re done.', 'note');
+  });
+
   load();
+  loadHub();
 })();

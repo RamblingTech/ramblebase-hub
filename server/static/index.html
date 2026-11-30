@@ -56,10 +56,31 @@
     <button class="tile f action" id="go-cameras">
       <span class="tile-icon">◉</span><span class="tile-label">Cameras</span>
     </button>
+    <button class="tile f action hidden" id="go-lab">
+      <span class="tile-icon">▦</span><span class="tile-label">Homelab</span>
+    </button>
     <button class="tile f action dim" id="go-settings">
       <span class="tile-icon">⚙</span><span class="tile-label">Fire TV settings</span>
     </button>
   </div>
+</section>
+
+<!-- HOMELAB: your apps as tiles, grouped by category -->
+<section id="lab" class="view">
+  <header class="top">
+    <h1>Homelab</h1>
+    <div id="lab-sum" class="lab-sum"></div>
+  </header>
+  <div id="lab-groups"></div>
+</section>
+
+<!-- HOMELAB DETAIL: e.g. every Proxmox VM -->
+<section id="labd" class="view">
+  <header class="top labd-top">
+    <div id="labd-head" class="labd-head"></div>
+    <div id="labd-sub" class="lab-sum"></div>
+  </header>
+  <div id="labd-body"></div>
 </section>
 
 <!-- REQUESTS -->
