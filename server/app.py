@@ -890,6 +890,16 @@ def _hhmm(v, name: str) -> str:
     return v
 
 
+def _clean_key(v) -> str:
+    """Forgiving paste: accept a bare key/token, "X-Plex-Token=abc", or a whole address with the
+    token in it, and return just the token."""
+    v = str(v or "").strip().strip('"').strip("'")
+    m = re.search(r"(?:X-Plex-Token|api_key|apikey|token)=([^&#\s]+)", v, re.I)
+    if m:
+        v = m.group(1)
+    return v.strip()
+
+
 def _setup_view() -> dict:
     c = load_config()
     loc = c.get("location") or {}
@@ -966,7 +976,7 @@ async def api_setup_save(request: Request):
             ch[name] = {"enabled": bool(b[name].get("enabled")), "url": _clean_url(b[name].get("url"))}
             if name == "jellyfin":
                 ch[name]["user"] = str(b[name].get("user") or "").strip()
-            new_key = str(b[name].get("new_key") or "").strip()
+            new_key = _clean_key(b[name].get("new_key"))
             if new_key:
                 ch.setdefault("secrets", {})[name] = new_key
     if "tunarr" in b:
@@ -1060,7 +1070,7 @@ async def api_setup_test(name: str, request: Request):
                     "message": f"Found Frigate with {len(cams)} camera(s): {', '.join(cams) or 'none'}.{note}"}
         if name == "seerr":
             url = _clean_url(b.get("url"))
-            key = str(b.get("new_key") or "").strip() or secret("seerr")
+            key = _clean_key(b.get("new_key")) or secret("seerr")
             if not key:
                 return {"ok": False, "message": "Paste the API key from Seerr > Settings > General first."}
             r = await _try_get(f"{url}/api/v1/request?take=1", headers={"X-Api-Key": key})
@@ -1070,7 +1080,7 @@ async def api_setup_test(name: str, request: Request):
             return {"ok": True, "message": "Seerr answered and the API key works."}
         if name == "plex":
             url = _clean_url(b.get("url"))
-            token = str(b.get("new_key") or "").strip() or secret("plex")
+            token = _clean_key(b.get("new_key")) or secret("plex")
             if not token:
                 return {"ok": False, "message": "Paste your Plex token first."}
             r = await _try_get(f"{url}/library/sections", params={"X-Plex-Token": token},
@@ -1082,7 +1092,7 @@ async def api_setup_test(name: str, request: Request):
             return {"ok": True, "message": f"Plex works. Libraries: {', '.join(libs) or 'none'}."}
         if name == "jellyfin":
             url = _clean_url(b.get("url"))
-            key = str(b.get("new_key") or "").strip() or secret("jellyfin")
+            key = _clean_key(b.get("new_key")) or secret("jellyfin")
             if not key:
                 return {"ok": False, "message": "Paste an API key from Jellyfin > Dashboard > API Keys first."}
             try:
