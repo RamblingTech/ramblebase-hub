@@ -1,0 +1,86 @@
+# RambleBase settings
+#
+# Easiest way to change these: open http://<this-server>:8088/setup in a browser.
+# Or edit this file with nano, then:  docker compose restart ramblebase
+#
+# Every homelab app has "enabled: true/false". Anything switched off is hidden on the TV,
+# so turn on only the ones you have. API keys and tokens never go in this file:
+# the setup page keeps them in config/secrets.yaml (or put them in .env).
+
+# Minutes with no remote presses AND nothing playing before standby comes up
+# (cameras if you have Frigate, otherwise a drifting clock).
+idle_minutes: 10
+
+# During these hours standby goes black and the stick is allowed to sleep. 24-hour time.
+quiet_hours:
+  start: "23:00"
+  end: "06:00"
+
+# Burn-in protection: how often (seconds) the standby picture and clock move.
+drift_seconds: 120
+
+# Weather on the home screen. Free (Open-Meteo), no account needed.
+# The setup page can look up your latitude and longitude from your town.
+location:
+  enabled: true
+  name: ""
+  lat: ""
+  lon: ""
+
+# Cameras: live Birdseye view in standby + person pop-ups. Frigate is usually on port 5000.
+frigate:
+  enabled: false
+  url: http://192.168.1.60:5000
+  # Live stream to show in standby (needs birdseye restream: true in Frigate).
+  standby_stream: birdseye
+  # Used for the snapshot fallback if the live stream won't play.
+  cameras: []
+
+# Person pop-ups (only used when frigate is on).
+alerts:
+  enabled: true
+  require_zone: false   # true = only pop up when someone walks INTO a Frigate zone
+
+# Requests: search and request movies/shows from the TV. Seerr is usually on port 5055.
+# Works with Overseerr and Jellyseerr too. API key: Seerr > Settings > General.
+seerr:
+  enabled: false
+  url: http://192.168.1.50:5055
+
+# Continue Watching + Recently Added rows. Plex is usually on port 32400. Needs your Plex token.
+plex:
+  enabled: false
+  url: http://192.168.1.50:32400
+
+# Live TV channels and a TV guide from Tunarr. Tunarr is usually on port 8000.
+tunarr:
+  enabled: false
+  url: http://192.168.1.50:8000
+
+# Battery backup via NUT. Leave name blank to use the first UPS found.
+ups:
+  enabled: false
+  host: 192.168.1.4
+  port: 3493
+  name: ""
+
+# Up/down chips on the home screen + a pop-up when a server goes down.
+# The server checks each one by connecting to its port.
+status:
+  enabled: false
+  servers:
+    - { name: Proxmox, host: 192.168.1.10, port: 8006 }
+    - { name: NAS,     host: 192.168.1.20, port: 80 }
+
+# The app row, in order. "package" is the Android package name.
+# Apps that aren't installed on a stick are hidden automatically.
+apps:
+  - { name: Netflix,     package: com.netflix.ninja }
+  - { name: Disney+,     package: com.disney.disneyplus }
+  - { name: Hulu,        package: com.hulu.plus }
+  - { name: Max,         package: com.hbo.hbonow }
+  - { name: Paramount+,  package: com.cbs.ott }
+  - { name: Plex,        package: com.plexapp.android }
+  - { name: Jellyfin,    package: org.jellyfin.androidtv }
+  - { name: YouTube,     package: com.amazon.firetv.youtube }
+  - { name: Prime Video, package: com.amazon.firebat }

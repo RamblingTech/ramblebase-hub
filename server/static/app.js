@@ -1,0 +1,788 @@
+/* RambleBase dashboard. Runs inside the Fire Stick app's WebView.
+   window.RambleBase is the native bridge (only present on the stick). */
+(function () {
+  'use strict';
+  var N = window.RambleBase || null;
+  var cfg = null;
+  var current = 'home';
+  var standbyTemp = null;
+  var lastHomeFocus = null;
+
+  function $(s) { return document.querySelector(s); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function getJSON(url, opts) {
+    return fetch(url, opts).then(function (r) {
+      if (r.ok) return r.json();
+      // Pass the server's explanation along so the screen can show it.
+      return r.json().then(function (b) { throw new Error(b.detail || ('Error ' + r.status)); },
+                           function () { throw new Error('Error ' + r.status); });
+    });
+  }
+  function toast(msg, isError) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isError ? ' error' : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.className = 'toast hidden'; }, 3500);
+  }
+
+  /* ---------------- views ---------------- */
+  function show(name) {
+    if (current === 'home') lastHomeFocus = document.activeElement;
+    if (current === 'standby' && name !== 'standby') stopStandby();
+    if (current === 'live' && name !== 'live') stopTV();
+    current = name;
+    var views = document.querySelectorAll('.view');
+    for (var i = 0; i < views.length; i++) views[i].classList.toggle('active', views[i].id === name);
+    document.body.classList.toggle('on-home', name === 'home');
+    if (name !== 'standby' && location.hash) history.replaceState(null, '', '/');
+    if (name === 'home') {
+      refreshHome();
+      focusFirst(lastHomeFocus && document.body.contains(lastHomeFocus) ? lastHomeFocus : null);
+    } else if (name === 'requests') {
+      loadRecent();
+      $('#search').focus();
+    } else if (name === 'standby') {
+      startStandby();
+    } else if (name === 'guide') {
+      loadGuide();
+    }
+  }
+
+  /* ---------------- D-pad navigation ---------------- */
+  function focusables() {
+    var scope = $('#confirm').classList.contains('hidden') ? $('.view.active') : $('#confirm');
+    var all = scope.querySelectorAll('.f');
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].offsetParent !== null) out.push(all[i]);
+    }
+    return out;
+  }
+  function focusFirst(pref) {
+    var list = focusables();
+    var target = pref && list.indexOf(pref) >= 0 ? pref : list[0];
+    if (target) target.focus();
+  }
+  function move(dir) {
+    var list = focusables();
+    var cur = document.activeElement;
+    if (list.indexOf(cur) < 0) { focusFirst(); return; }
+    var a = cur.getBoundingClientRect();
+    var ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    var best = null, bestScore = Infinity;
+    list.forEach(function (e) {
+      if (e === cur) return;
+      var b = e.getBoundingClientRect();
+      var bx = b.left + b.width / 2, by = b.top + b.height / 2;
+      var dx = bx - ax, dy = by - ay, main, cross;
+      if (dir === 'left') { if (dx >= -5) return; main = -dx; cross = Math.abs(dy); }
+      if (dir === 'right') { if (dx <= 5) return; main = dx; cross = Math.abs(dy); }
+      if (dir === 'up') { if (dy >= -5) return; main = -dy; cross = Math.abs(dx); }
+      if (dir === 'down') { if (dy <= 5) return; main = dy; cross = Math.abs(dx); }
+      var score = main + cross * 2.5;
+      if (score < bestScore) { bestScore = score; best = e; }
+    });
+    if (best) {
+      best.focus();
+      if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+  var KEYDIR = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+                 Left: 'left', Right: 'right', Up: 'up', Down: 'down' };
+
+  document.addEventListener('keydown', function (ev) {
+    if (current === 'standby') {
+      ev.preventDefault();
+      show('home');
+      return;
+    }
+    if (current === 'live') { liveKey(ev); return; }
+    var dir = KEYDIR[ev.key];
+    if (!dir) return;
+    var a = document.activeElement;
+    if (a && a.tagName === 'INPUT' && (dir === 'left' || dir === 'right')) return;
+    ev.preventDefault();
+    move(dir);
+  });
+
+  /* Back button (called by the native app). Returns true if handled. */
+  window.rbBack = function () {
+    if (!$('#confirm').classList.contains('hidden')) { closeConfirm(); return true; }
+    if (current !== 'home') { show('home'); return true; }
+    return true;
+  };
+  window.rbStandby = function () { if (cfg) show('standby'); };
+  window.rbHome = function () { if (current !== 'home') show('home'); };
+
+  /* ---------------- home ---------------- */
+  function tick() {
+    var d = new Date();
+    var t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('#clock').textContent = t;
+    $('#sb-clock').textContent = t + (standbyTemp != null ? '  ·  ' + standbyTemp + '°' : '');
+    $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  }
+
+  function renderApps() {
+    var row = $('#apps');
+    row.innerHTML = '';
+    (cfg.apps || []).forEach(function (a) {
+      if (N && N.isInstalled && !N.isInstalled(a.package)) return;
+      var b = el('button', 'tile f');
+      var icon = N && N.getIcon ? N.getIcon(a.package) : '';
+      if (icon) {
+        var img = el('img');
+        img.src = icon;
+        img.alt = a.name;
+        b.appendChild(img);
+      } else {
+        b.appendChild(el('span', 'tile-label', a.name));
+      }
+      b.addEventListener('click', function () {
+        if (N && N.launch) { if (!N.launch(a.package)) toast(a.name + " couldn't be opened", true); }
+        else toast('Would open ' + a.name);
+      });
+      row.appendChild(b);
+    });
+  }
+
+  // Which homelab apps are switched on (from the /setup page). Anything off is hidden.
+  function on(name) { return !!(cfg && cfg.features && cfg.features[name]); }
+
+  function applyFeatures() {
+    $('#go-requests').classList.toggle('hidden', !on('requests'));
+    $('#go-cameras').classList.toggle('hidden', !on('cameras'));
+    if (!on('weather')) $('#weather').innerHTML = '';
+    if (!on('status')) $('#status').innerHTML = '';
+    if (!on('ups')) { $('#ups').textContent = ''; $('#ups').className = 'ups'; }
+    if (!on('plex')) hidePlexRows();
+    if (!on('livetv')) { channels = []; $('#livetv').innerHTML = ''; $('#livetv').classList.add('hidden'); $('#livetv-title').classList.add('hidden'); }
+    var f = document.activeElement;
+    if (!f || f.offsetParent === null) focusFirst();
+  }
+
+  function refreshHome() {
+    applyFeatures();
+    if (on('livetv')) loadLiveTV();
+    if (on('plex')) loadPlexRows();
+    loadBanners();
+    if (on('weather')) getJSON('/api/weather').then(function (w) {
+      $('#weather').innerHTML = '';
+      if (!w) return;
+      var b = el('b', null, w.temp + '°');
+      $('#weather').appendChild(b);
+      $('#weather').appendChild(document.createTextNode(
+        (cfg.location ? cfg.location + ' · ' : '') + w.text + ' · H ' + w.high + '° L ' + w.low + '°'));
+    }).catch(function () {});
+
+    if (on('status')) getJSON('/api/status').then(function (list) {
+      var box = $('#status');
+      box.innerHTML = '';
+      list.forEach(function (s) { box.appendChild(el('span', 'chip' + (s.up ? '' : ' down'), s.name)); });
+    }).catch(function () {});
+
+    if (on('ups')) getJSON('/api/ups').then(function (u) {
+      var box = $('#ups');
+      if (!u) { box.textContent = ''; return; }
+      box.className = 'ups' + (u.on_battery ? ' warn' : '');
+      box.textContent = 'UPS ' + u.charge + '%' + (u.load != null ? ' · load ' + u.load + '%' : '') +
+        (u.runtime_min != null ? ' · ' + u.runtime_min + ' min' : '') +
+        (u.on_battery ? ' · ON BATTERY' : '');
+    }).catch(function () {});
+  }
+
+  /* ---------------- requests (Seerr) ---------------- */
+  var pending = null;
+
+  function posterTile(item, onClick) {
+    var b = el('button', 'tile poster' + (onClick ? ' f' : ''));
+    if (item.poster) { var img = el('img'); img.src = item.poster; img.alt = ''; b.appendChild(img); }
+    if (item.status) b.appendChild(el('span', 'badge', item.status));
+    b.appendChild(el('span', 'cap', item.title + (item.year ? ' (' + item.year + ')' : '')));
+    if (onClick) b.addEventListener('click', onClick);
+    return b;
+  }
+
+  $('#search-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var q = $('#search').value.trim();
+    if (!q) return;
+    if (!cfg.seerr_enabled) { $('#search-msg').textContent = 'Requests are not set up yet (no Seerr API key on the server).'; return; }
+    $('#search-msg').textContent = 'Searching…';
+    $('#search').blur();
+    getJSON('/api/seerr/search?q=' + encodeURIComponent(q)).then(function (list) {
+      var grid = $('#results');
+      grid.innerHTML = '';
+      $('#search-msg').textContent = list.length ? '' : 'Nothing found for "' + q + '".';
+      list.forEach(function (item) {
+        grid.appendChild(posterTile(item, function () { openConfirm(item); }));
+      });
+      focusFirst(grid.querySelector('.f'));
+    }).catch(function (e) { $('#search-msg').textContent = "Couldn't search: " + e.message; });
+  });
+
+  function openConfirm(item) {
+    pending = item;
+    $('#confirm-poster').src = item.poster || '';
+    $('#confirm-poster').classList.toggle('hidden', !item.poster);
+    var ready = item.status === 'Ready to watch';
+    $('#confirm-yes').classList.toggle('hidden', ready);
+    $('#confirm-no').textContent = ready ? 'OK' : 'Cancel';
+    $('#confirm-title').textContent = item.title + (item.year ? ' (' + item.year + ')' : '');
+    var already = item.status === 'Ready to watch' ? 'This is already in Plex. ' :
+      item.status ? 'Status: ' + item.status + '. ' : '';
+    $('#confirm-text').textContent = already + (item.type === 'tv' ? 'TV show — all seasons.' : 'Movie.');
+    $('#confirm').classList.remove('hidden');
+    (ready ? $('#confirm-no') : $('#confirm-yes')).focus();
+  }
+  function closeConfirm() {
+    $('#confirm').classList.add('hidden');
+    focusFirst($('#results .f'));
+  }
+  $('#confirm-no').addEventListener('click', closeConfirm);
+  $('#confirm-yes').addEventListener('click', function () {
+    var item = pending;
+    closeConfirm();
+    getJSON('/api/seerr/request', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, type: item.type })
+    }).then(function () {
+      toast('Requested ' + item.title + '!');
+      loadRecent();
+    }).catch(function (e) { toast("That request didn't go through: " + e.message, true); });
+  });
+
+  function loadRecent() {
+    if (!cfg || !cfg.seerr_enabled) return;
+    getJSON('/api/seerr/recent').then(function (list) {
+      var row = $('#recent');
+      row.innerHTML = '';
+      list.forEach(function (item) { row.appendChild(posterTile(item, null)); });
+    }).catch(function () {});
+  }
+
+  $('#go-requests').addEventListener('click', function () { show('requests'); });
+  $('#go-cameras').addEventListener('click', function () { show('standby'); });
+  $('#go-settings').addEventListener('click', function () {
+    if (N && N.openSettings) N.openSettings(); else toast('Settings open on the Fire Stick only');
+  });
+
+
+  /* ---------------- live tv (Tunarr) ---------------- */
+  var channels = [], chIndex = 0, hls = null, infoTimer = null, tvRetry = null;
+
+  function hhmm(sec) {
+    return new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function loadLiveTV() {
+    getJSON('/api/livetv').then(function (list) {
+      channels = list || [];
+      var row = $('#livetv');
+      var has = channels.length > 0;
+      row.classList.toggle('hidden', !has);
+      $('#livetv-title').classList.toggle('hidden', !has);
+      // Update captions in place if the channel list is unchanged (keeps the remote's focus).
+      var tiles = row.querySelectorAll('.channel');
+      if (tiles.length === channels.length) {
+        channels.forEach(function (ch, i) {
+          tiles[i].querySelector('.ch-now').textContent = ch.now ? ch.now.title : '';
+        });
+        return;
+      }
+      row.innerHTML = '';
+      var g = el('button', 'tile f guide-tile');
+      g.appendChild(el('span', 'tile-icon', '▦'));
+      g.appendChild(el('span', 'tile-label', 'TV Guide'));
+      g.addEventListener('click', function () { show('guide'); });
+      row.appendChild(g);
+      channels.forEach(function (ch, i) {
+        var b = el('button', 'tile channel f');
+        if (ch.logo) {
+          var img = el('img');
+          img.onerror = function () { img.remove(); };
+          img.src = ch.logo; img.alt = '';
+          b.appendChild(img);
+        }
+        b.appendChild(el('span', 'ch-num', ch.number));
+        var cap = el('span', 'ch-cap');
+        cap.appendChild(el('div', 'ch-name', ch.name));
+        cap.appendChild(el('div', 'ch-now', ch.now ? ch.now.title : ''));
+        b.appendChild(cap);
+        b.addEventListener('click', function () { playChannel(i); });
+        row.appendChild(b);
+      });
+    }).catch(function () {});
+  }
+
+  function showInfo() {
+    var ch = channels[chIndex];
+    if (!ch) return;
+    $('#tv-num').textContent = ch.number;
+    $('#tv-name').textContent = ch.name;
+    $('#tv-now').textContent = ch.now
+      ? 'Now: ' + ch.now.title + (ch.now.sub ? ' — ' + ch.now.sub : '') + '  (' + hhmm(ch.now.start) + '–' + hhmm(ch.now.stop) + ')'
+      : '';
+    $('#tv-next').textContent = ch.next ? 'Next: ' + ch.next.title + ' at ' + hhmm(ch.next.start) : '';
+    $('#tv-info').classList.remove('hidden');
+    clearTimeout(infoTimer);
+    infoTimer = setTimeout(function () { $('#tv-info').classList.add('hidden'); }, 5000);
+  }
+
+  function tvMsg(text) {
+    var m = $('#tv-msg');
+    m.textContent = text || '';
+    m.classList.toggle('hidden', !text);
+  }
+
+  function stopTV() {
+    clearTimeout(tvRetry);
+    clearTimeout(infoTimer);
+    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    var v = $('#tv');
+    v.removeAttribute('src');
+    try { v.load(); } catch (e) {}
+    $('#tv-info').classList.add('hidden');
+    tvMsg('');
+  }
+
+  function playChannel(i) {
+    if (!channels.length) return;
+    chIndex = (i + channels.length) % channels.length;
+    try { localStorage.setItem('rb-channel', String(chIndex)); } catch (e) {}
+    if (current !== 'live') show('live');
+    stopTV();
+    var ch = channels[chIndex];
+    var url = '/stream/channels/' + encodeURIComponent(ch.number) + '.m3u8';
+    var video = $('#tv');
+    tvMsg('Tuning to ' + ch.name + '…');
+    showInfo();
+    video.onplaying = function () { tvMsg(''); };
+    if (window.Hls && Hls.isSupported()) {
+      hls = new Hls({ maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10, liveSyncDurationCount: 3 });
+      hls.on(Hls.Events.MANIFEST_PARSED, function () {
+        var p = video.play();
+        if (p && p.catch) p.catch(function () {});
+      });
+      hls.on(Hls.Events.ERROR, function (evt, data) {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+        tvMsg("Can't tune " + ch.name + ' — retrying…');
+        clearTimeout(tvRetry);
+        tvRetry = setTimeout(function () { if (current === 'live') playChannel(chIndex); }, 4000);
+      });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    } else {
+      video.src = url;
+    }
+  }
+
+  function liveKey(ev) {
+    var k = ev.key;
+    if (k === 'ArrowUp' || k === 'Up' || k === 'ChannelUp' || k === 'PageUp') { ev.preventDefault(); playChannel(chIndex + 1); }
+    else if (k === 'ArrowDown' || k === 'Down' || k === 'ChannelDown' || k === 'PageDown') { ev.preventDefault(); playChannel(chIndex - 1); }
+    else if (k === 'ArrowLeft' || k === 'Left') { ev.preventDefault(); show('guide'); }
+    else if (k === 'Enter' || k === 'ArrowRight' || k === 'Right') { ev.preventDefault(); showInfo(); }
+  }
+
+
+
+  /* ---------------- plex rows + homelab banners ---------------- */
+  function plexTile(item, withBar) {
+    var b = el('button', 'tile plex-tile f');
+    if (item.poster) {
+      var img = el('img');
+      img.onerror = function () { img.remove(); };
+      img.src = item.poster; img.alt = '';
+      b.appendChild(img);
+    }
+    var cap = el('span', 'cap', item.title);
+    if (item.sub) cap.appendChild(el('small', null, item.sub));
+    b.appendChild(cap);
+    if (withBar && item.progress > 0) {
+      var bar = el('span', 'bar'), fill = el('i');
+      fill.style.width = Math.round(item.progress * 100) + '%';
+      bar.appendChild(fill);
+      b.appendChild(bar);
+    }
+    b.addEventListener('click', function () {
+      if (N && N.openPlex) { if (!N.openPlex(item.uri || '')) toast("Couldn't open Plex", true); }
+      else if (N && N.launch) N.launch('com.plexapp.android');
+      else toast('Would open ' + item.title + ' in Plex');
+    });
+    return b;
+  }
+
+  var plexSig = '';
+  function hidePlexRows() {
+    plexSig = '';
+    ['continue', 'continue-title', 'recent-plex', 'recent-title'].forEach(function (id) {
+      $('#' + id).classList.add('hidden');
+    });
+    $('#continue').innerHTML = '';
+    $('#recent-plex').innerHTML = '';
+  }
+  function loadPlexRows() {
+    getJSON('/api/plex/rows').then(function (r) {
+      if (r && !r.enabled) { hidePlexRows(); return; }
+      if (!r) return;
+      var sig = JSON.stringify([r.continue.map(function (i) { return i.uri + i.progress; }),
+                                r.recent.map(function (i) { return i.uri; })]);
+      if (sig === plexSig) return;   // nothing changed: keep the remote's focus where it is
+      plexSig = sig;
+      [['continue', r.continue, true], ['recent-plex', r.recent, false]].forEach(function (x) {
+        var row = $('#' + x[0]);
+        var title = $('#' + (x[0] === 'continue' ? 'continue-title' : 'recent-title'));
+        var had = row.contains(document.activeElement);
+        row.innerHTML = '';
+        x[1].forEach(function (item) { row.appendChild(plexTile(item, x[2])); });
+        var has = x[1].length > 0;
+        row.classList.toggle('hidden', !has);
+        title.classList.toggle('hidden', !has);
+        if (had) focusFirst(row.querySelector('.f'));
+      });
+    }).catch(function () {});
+  }
+
+  function loadBanners() {
+    getJSON('/api/banners').then(function (list) {
+      var box = $('#banners');
+      box.innerHTML = '';
+      (list || []).forEach(function (b) { box.appendChild(el('div', 'banner', '⚠ ' + b.text)); });
+    }).catch(function () {});
+  }
+  setInterval(function () { if (current === 'home') loadBanners(); }, 30000);
+
+  /* ---------------- tv guide ---------------- */
+  var G_PX = 1500, G_MIN = 180;   // 3 hours across 1500px
+  function loadGuide() {
+    $('#g-clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('#g-body').innerHTML = '';
+    $('#g-detail').innerHTML = '';
+    getJSON('/api/livetv/guide?hours=3').then(function (g) {
+      if (!g || !g.channels.length) {
+        $('#g-detail').appendChild(el('div', 't', 'No channels yet'));
+        return;
+      }
+      if (!channels.length) loadLiveTV();
+      renderGuide(g);
+    }).catch(function () { $('#g-detail').appendChild(el('div', 't', "Couldn't load the guide")); });
+  }
+
+  function renderGuide(g) {
+    var ppm = G_PX / G_MIN;   // pixels per minute
+    var times = $('#g-times');
+    times.innerHTML = '';
+    for (var m = 0; m < G_MIN; m += 30) {
+      var sp = el('span', null, hhmm(g.start + m * 60));
+      sp.style.left = (m * ppm) + 'px';
+      times.appendChild(sp);
+    }
+    var body = $('#g-body');
+    body.innerHTML = '';
+    var firstNow = null;
+    g.channels.forEach(function (ch) {
+      var row = el('div', 'g-row');
+      var c = el('div', 'g-ch');
+      c.appendChild(el('b', null, ch.number));
+      c.appendChild(el('span', null, ch.name));
+      row.appendChild(c);
+      var progs = el('div', 'g-progs');
+      ch.programs.forEach(function (p) {
+        var left = Math.max(0, (p.start - g.start) / 60 * ppm);
+        var right = Math.min(G_PX, (p.stop - g.start) / 60 * ppm);
+        if (right - left < 4) return;
+        var isNow = p.start <= g.now && g.now < p.stop;
+        var b = el('button', 'g-prog f' + (isNow ? ' now' : ''));
+        b.style.left = left + 'px';
+        b.style.width = (right - left - 4) + 'px';
+        b.appendChild(el('span', 't', p.title));
+        if (p.sub) b.appendChild(el('span', 's', p.sub));
+        b.addEventListener('focus', function () {
+          var d = $('#g-detail');
+          d.innerHTML = '';
+          d.appendChild(el('div', 't', ch.number + '  ' + ch.name + ' — ' + p.title));
+          d.appendChild(el('div', 's', (p.sub ? p.sub + '  ·  ' : '') + hhmm(p.start) + '–' + hhmm(p.stop) +
+            (isNow ? '  ·  On now' : '')));
+        });
+        b.addEventListener('click', function () {
+          var idx = -1;
+          channels.forEach(function (c2, i) { if (c2.number === ch.number) idx = i; });
+          if (idx >= 0) playChannel(idx);
+        });
+        if (isNow && !firstNow) firstNow = b;
+        progs.appendChild(b);
+      });
+      row.appendChild(progs);
+      body.appendChild(row);
+    });
+    var line = el('div', 'g-nowline');
+    line.style.left = (240 + (g.now - g.start) / 60 * ppm) + 'px';
+    body.appendChild(line);
+    focusFirst(firstNow);
+  }
+
+  /* ---------------- standby (cameras) ---------------- */
+  var ws = null, ms = null, sb = null, queue = [], timers = [], liveTimers = [];
+
+  function hm(s) { var p = String(s).split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
+  function inQuiet() {
+    var q = cfg.quiet_hours || {};
+    if (!q.start || !q.end) return false;
+    var d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+    var s = hm(q.start), e = hm(q.end);
+    return s < e ? (now >= s && now < e) : (now >= s || now < e);
+  }
+  function keepAwake(on) { if (N && N.setKeepAwake) N.setKeepAwake(on); }
+  function sleepMode(m) { if (N && N.setSleepMode) N.setSleepMode(m); }
+
+  function drift() {
+    var x = Math.round((Math.random() - 0.5) * 30);
+    var y = Math.round((Math.random() - 0.5) * 30);
+    $('#drift').style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    var c = $('#sb-clock');
+    // The big clock-only version needs more room, so it stays further from the edges.
+    var big = $('#standby').classList.contains('clock-only');
+    c.style.left = (40 + Math.random() * (big ? 1200 : 1600)) + 'px';
+    c.style.top = (30 + Math.random() * (big ? 880 : 950)) + 'px';
+  }
+
+  function loadStandbyTemp() {
+    getJSON('/api/weather').then(function (w) {
+      standbyTemp = w ? w.temp : null;
+      tick();
+    }).catch(function () {});
+  }
+
+  function startStandby() {
+    stopStandby();
+    // No cameras switched on: standby is just the time and temperature, drifting around a black screen.
+    $('#standby').classList.toggle('clock-only', !on('cameras'));
+    loadStandbyTemp();
+    timers.push(setInterval(loadStandbyTemp, 600000));
+    timers.push(setInterval(tick, 10000));
+    tick();
+    drift();
+    timers.push(setInterval(drift, (cfg.drift_seconds || 120) * 1000));
+    timers.push(setInterval(checkQuiet, 60000));
+    checkQuiet(true);
+  }
+
+  var quietNow = null;
+  function checkQuiet(force) {
+    var q = inQuiet();
+    if (!force && q === quietNow) return;
+    quietNow = q;
+    $('#standby').classList.toggle('quiet', q);
+    if (q) {
+      stopLive();
+      keepAwake(false);
+      sleepMode('soon');   // quiet hours: let the stick (and TV, via HDMI-CEC) go to sleep
+    } else {
+      keepAwake(true);
+      sleepMode('never');  // cameras up: don't let Fire TV's 20-minute sleep timer kick in
+      if (on('cameras')) startLive();
+    }
+  }
+
+  function stopStandby() {
+    timers.forEach(clearInterval);
+    timers = [];
+    quietNow = null;
+    stopLive();
+    keepAwake(false);
+    sleepMode('normal');
+  }
+
+  function codecs() {
+    var list = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'avc1.4D401F', 'avc1.42E01E',
+                'hvc1.1.6.L153.B0', 'mp4a.40.2', 'mp4a.40.5', 'opus'];
+    return list.filter(function (c) {
+      return window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"');
+    }).join(',');
+  }
+
+  function startLive() {
+    stopLive();
+    var video = $('#camvideo');
+    $('#snapgrid').classList.add('hidden');
+    video.classList.remove('hidden');
+    if (!window.MediaSource || !cfg.frigate_url) { startSnapshots(); return; }
+
+    var gotData = false;
+    ms = new MediaSource();
+    video.src = URL.createObjectURL(ms);
+    ms.addEventListener('sourceopen', function () {
+      var url = cfg.frigate_url.replace(/^http/, 'ws') + '/live/mse/api/ws?src=' +
+        encodeURIComponent(cfg.standby_stream || 'birdseye');
+      ws = new WebSocket(url);
+      ws.binaryType = 'arraybuffer';
+      ws.onopen = function () { ws.send(JSON.stringify({ type: 'mse', value: codecs() })); };
+      ws.onmessage = function (ev) {
+        if (typeof ev.data === 'string') {
+          var msg = JSON.parse(ev.data);
+          if (msg.type === 'mse' && !sb) {
+            try {
+              sb = ms.addSourceBuffer(msg.value);
+              sb.mode = 'segments';
+              sb.addEventListener('updateend', pump);
+            } catch (e) { startSnapshots(); }
+          } else if (msg.type === 'error') {
+            startSnapshots();
+          }
+        } else {
+          gotData = true;
+          queue.push(ev.data);
+          pump();
+        }
+      };
+      ws.onclose = function () {
+        if (current === 'standby' && !quietNow && sb) {
+          liveTimers.push(setTimeout(startLive, 5000));
+        }
+      };
+    });
+    // No video after 10 seconds? Fall back to snapshots.
+    liveTimers.push(setTimeout(function () { if (!gotData && current === 'standby') startSnapshots(); }, 10000));
+    // Keep the player at the live edge and the buffer small (1 GB of RAM).
+    // Stall watchdog: if the picture hasn't moved for 15 seconds, reconnect.
+    var lastPos = -1, stuckSince = Date.now();
+    liveTimers.push(setInterval(function () {
+      if (current !== 'standby' || quietNow || video.classList.contains('hidden')) return;
+      if (video.currentTime !== lastPos) { lastPos = video.currentTime; stuckSince = Date.now(); return; }
+      if (Date.now() - stuckSince > 15000) { stuckSince = Date.now(); startLive(); }
+    }, 3000));
+    liveTimers.push(setInterval(function () {
+      if (!sb || sb.updating || !video.buffered.length) return;
+      var start = video.buffered.start(0), end = video.buffered.end(video.buffered.length - 1);
+      if (end - video.currentTime > 2) video.currentTime = end - 0.3;
+      if (video.currentTime - start > 20) { try { sb.remove(start, video.currentTime - 5); } catch (e) {} }
+      if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    }, 1000));
+  }
+
+  function pump() {
+    if (!sb || sb.updating || !queue.length) return;
+    try { sb.appendBuffer(queue.shift()); } catch (e) { queue = []; }
+  }
+
+  function stopLive() {
+    liveTimers.forEach(function (t) { clearInterval(t); clearTimeout(t); });
+    liveTimers = [];
+    if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+    sb = null;
+    queue = [];
+    ms = null;
+    var v = $('#camvideo');
+    v.removeAttribute('src');
+    try { v.load(); } catch (e) {}
+    $('#snapgrid').innerHTML = '';
+  }
+
+  function startSnapshots() {
+    if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+    $('#camvideo').classList.add('hidden');
+    var grid = $('#snapgrid');
+    grid.classList.remove('hidden');
+    grid.innerHTML = '';
+    var imgs = (cfg.cameras || []).map(function (cam) {
+      var img = el('img');
+      img.alt = cam;
+      // An offline camera (like an unplugged Tapo) shows as an empty tile, not a broken image.
+      img.onerror = function () { img.classList.add('off'); };
+      img.onload = function () { img.classList.remove('off'); };
+      grid.appendChild(img);
+      return { img: img, cam: cam };
+    });
+    function refresh() {
+      imgs.forEach(function (o) {
+        o.img.src = '/api/frigate/' + encodeURIComponent(o.cam) + '/latest.jpg?t=' + Date.now();
+      });
+    }
+    refresh();
+    liveTimers.push(setInterval(refresh, 1500));
+    // Snapshots are only a fallback: try the live stream again every minute.
+    liveTimers.push(setTimeout(function () {
+      if (current === 'standby' && !quietNow) startLive();
+    }, 60000));
+  }
+
+
+  /* ---------------- background photos ---------------- */
+  var bgList = [], bgIdx = -1, bgFront = 'a';
+  function loadBackgrounds() {
+    getJSON('/api/backgrounds').then(function (list) {
+      bgList = list || [];
+      if (bgList.length && bgIdx < 0) nextBackground();
+      if (!bgList.length) { $('#bg-a').classList.remove('show'); $('#bg-b').classList.remove('show'); }
+    }).catch(function () {});
+  }
+  function nextBackground() {
+    if (!bgList.length || current !== 'home') return;
+    var i = Math.floor(Math.random() * bgList.length);
+    if (bgList.length > 1 && i === bgIdx) i = (i + 1) % bgList.length;
+    bgIdx = i;
+    var url = '/bg/' + bgList[i].split('/').map(encodeURIComponent).join('/');
+    var img = new Image();
+    img.onload = function () {
+      var back = bgFront === 'a' ? 'b' : 'a';
+      var nb = $('#bg-' + back), fb = $('#bg-' + bgFront);
+      nb.style.backgroundImage = 'url("' + url + '")';
+      nb.classList.add('show');
+      fb.classList.remove('show');
+      bgFront = back;
+      // Free the old photo's memory once the fade is done (1 GB stick).
+      setTimeout(function () { if (!fb.classList.contains('show')) fb.style.backgroundImage = 'none'; }, 3000);
+    };
+    img.src = url;
+  }
+  setInterval(nextBackground, 300000);
+  setInterval(loadBackgrounds, 600000);
+
+  /* ---------------- start up ---------------- */
+  function loadConfig() {
+    return getJSON('/api/config').then(function (c) {
+      var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
+      cfg = c;
+      if (appsChanged) renderApps();
+      applyFeatures();
+    });
+  }
+
+  tick();
+  setInterval(tick, 10000);
+  document.body.classList.add('on-home');
+  loadBackgrounds();
+  loadConfig().then(function () {
+    refreshHome();
+    focusFirst();
+    if (location.hash === '#standby') show('standby');
+  }).catch(function () {
+    $('#clock').textContent = 'Server unreachable';
+  });
+  setInterval(function () { if (current === 'home') { loadConfig().catch(function () {}); refreshHome(); } }, 300000);
+
+  /* Reload the page when the dashboard on the server has been updated. */
+  var myVersion = null;
+  function checkVersion() {
+    getJSON('/api/version').then(function (v) {
+      if (myVersion === null) { myVersion = v.version; return; }
+      if (v.version === myVersion) return;
+      // Never interrupt someone watching Live TV or typing a request; wait until they're back home.
+      if (current !== 'home' && current !== 'standby') return;
+      // Reload to pick up the update. If the cameras are up, come straight back to them.
+      if (current === 'standby') location.replace('/#standby');
+      else location.replace('/');
+      location.reload();
+    }).catch(function () {});
+  }
+  checkVersion();
+  setInterval(checkVersion, 120000);
+})();

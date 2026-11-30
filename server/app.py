@@ -1,0 +1,1023 @@
+"""RambleBase server: serves the Fire TV dashboard and talks to the homelab for it."""
+import asyncio
+import collections
+import os
+import re
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+import hmac
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+import settings
+from settings import CONFIG_PATH, features, load_config, plex_url, secret, status_servers, switched_on, tunarr_url
+
+APK_PATH = Path(os.environ.get("RAMBLEBASE_APK", "/apk/ramblebase.apk"))
+SETUP_PIN = os.environ.get("SETUP_PIN", "").strip()
+STATIC = Path(__file__).parent / "static"
+BG_DIR = Path(os.environ.get("RAMBLEBASE_BACKGROUNDS", "/backgrounds"))
+BG_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+TMDB_IMG = "https://image.tmdb.org/t/p/w300"
+
+app = FastAPI(title="RambleBase")
+_cache: dict = {}
+
+
+@app.middleware("http")
+async def no_stale_dashboard(request: Request, call_next):
+    # Make the Fire Stick pick up dashboard edits on the next reload.
+    resp = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+async def cached(key: str, ttl: float, fn, fail_ttl: float = 30):
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < hit[2]:
+        return hit[1]
+    value = await fn()
+    # A failed lookup (None) is only remembered briefly so it gets retried soon.
+    _cache[key] = (time.time(), value, ttl if value is not None else fail_ttl)
+    return value
+
+
+# ---------- config for the TV ----------
+
+@app.get("/api/config")
+async def api_config():
+    c = load_config()
+    fr = c.get("frigate") or {}
+    on = features(c)
+    return {
+        "features": on,
+        "location": c.get("location", {}).get("name", ""),
+        "idle_minutes": c.get("idle_minutes", 10),
+        "quiet_hours": c.get("quiet_hours", {"start": "23:00", "end": "06:00"}),
+        "drift_seconds": c.get("drift_seconds", 120),
+        "frigate_url": fr.get("url", "").rstrip("/"),
+        "standby_stream": fr.get("standby_stream", "birdseye"),
+        "cameras": fr.get("cameras", []),
+        "apps": c.get("apps", []),
+        "seerr_enabled": on["requests"],
+    }
+
+
+# ---------- server up/down ----------
+
+async def _probe(host: str, port: int) -> bool:
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=1.5)
+        w.close()
+        return True
+    except Exception:
+        return False
+
+
+@app.get("/api/status")
+async def api_status():
+    async def run():
+        c = load_config()
+        if not features(c)["status"]:
+            return []
+        items = status_servers(c)
+        results = await asyncio.gather(*[_probe(i["host"], int(i["port"])) for i in items])
+        return [{"name": i["name"], "up": up} for i, up in zip(items, results)]
+    return await cached("status", 20, run)
+
+
+# ---------- weather (Open-Meteo, no key needed) ----------
+
+WMO = {0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Fog",
+       51: "Drizzle", 53: "Drizzle", 55: "Drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
+       61: "Rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain",
+       71: "Snow", 73: "Snow", 75: "Heavy snow", 77: "Snow", 80: "Showers", 81: "Showers",
+       82: "Heavy showers", 85: "Snow showers", 86: "Snow showers", 95: "Storms", 96: "Storms", 99: "Storms"}
+
+
+@app.get("/api/weather")
+async def api_weather():
+    async def run():
+        c = load_config()
+        if not features(c)["weather"]:
+            return None
+        loc = c.get("location") or {}
+        url = ("https://api.open-meteo.com/v1/forecast"
+               f"?latitude={loc.get('lat')}&longitude={loc.get('lon')}"
+               "&current=temperature_2m,weather_code"
+               "&daily=temperature_2m_max,temperature_2m_min"
+               "&temperature_unit=fahrenheit&timezone=auto&forecast_days=1")
+        try:
+            async with httpx.AsyncClient(timeout=8) as c:
+                d = (await c.get(url)).json()
+            return {
+                "temp": round(d["current"]["temperature_2m"]),
+                "text": WMO.get(d["current"]["weather_code"], ""),
+                "high": round(d["daily"]["temperature_2m_max"][0]),
+                "low": round(d["daily"]["temperature_2m_min"][0]),
+            }
+        except Exception:
+            return None
+    return await cached("weather", 600, run)
+
+
+# ---------- UPS via NUT ----------
+
+async def _nut(host: str, port: int, name: str) -> dict | None:
+    try:
+        r, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=2)
+
+        async def ask(cmd: str, multi: bool = False) -> list[str]:
+            w.write((cmd + "\n").encode())
+            await w.drain()
+            lines = []
+            while True:
+                line = (await asyncio.wait_for(r.readline(), timeout=2)).decode().strip()
+                if not line:
+                    break
+                lines.append(line)
+                if not multi or line.startswith("END") or line.startswith("ERR"):
+                    break
+            return lines
+
+        if not name:
+            for line in await ask("LIST UPS", multi=True):
+                if line.startswith("UPS "):
+                    name = line.split()[1]
+                    break
+        out = {"name": name}
+        for var in ("battery.charge", "ups.load", "ups.status", "battery.runtime"):
+            lines = await ask(f"GET VAR {name} {var}")
+            if lines and lines[0].startswith("VAR"):
+                out[var] = lines[0].split('"')[1]
+        w.write(b"LOGOUT\n")
+        w.close()
+        if "battery.charge" not in out:
+            return None
+        status = out.get("ups.status", "")
+        return {
+            "charge": int(float(out["battery.charge"])),
+            "load": int(float(out["ups.load"])) if "ups.load" in out else None,
+            "on_battery": "OB" in status.split(),
+            "low": "LB" in status.split(),
+            "runtime_min": int(float(out["battery.runtime"]) // 60) if "battery.runtime" in out else None,
+        }
+    except Exception:
+        return None
+
+
+@app.get("/api/ups")
+async def api_ups():
+    async def run():
+        c = load_config()
+        if not features(c)["ups"]:
+            return None
+        u = c.get("ups") or {}
+        return await _nut(u["host"], int(u.get("port", 3493)), u.get("name", ""))
+    return await cached("ups", 15, run)
+
+
+# ---------- Seerr ----------
+
+def _seerr_url() -> str:
+    return str((load_config().get("seerr") or {}).get("url") or "").rstrip("/")
+
+
+async def _seerr(method: str, path: str, **kw):
+    if not features()["requests"]:
+        raise HTTPException(503, "Requests are switched off or not set up (see the /setup page)")
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            resp = await c.request(method, _seerr_url() + path,
+                                   headers={"X-Api-Key": secret("seerr")}, **kw)
+    except Exception as e:
+        raise HTTPException(502, f"Can't reach Seerr at {_seerr_url()}: {type(e).__name__}")
+    if resp.status_code == 401 or resp.status_code == 403:
+        raise HTTPException(502, "Seerr rejected the API key (check it on the /setup page)")
+    if resp.status_code >= 400:
+        raise HTTPException(502, f"Seerr error {resp.status_code}: {resp.text[:200]}")
+    try:
+        return resp.json()
+    except ValueError:
+        raise HTTPException(502, "Seerr sent back something that isn't JSON (wrong URL?)")
+
+
+def _status_label(media_status) -> str:
+    return {2: "Requested", 3: "Coming soon", 4: "Partly ready", 5: "Ready to watch"}.get(media_status, "")
+
+
+@app.get("/api/seerr/search")
+async def seerr_search(q: str):
+    data = await _seerr("GET", f"/api/v1/search?query={quote(q, safe='')}&page=1")
+    out = []
+    for r in data.get("results", []):
+        if r.get("mediaType") not in ("movie", "tv"):
+            continue
+        date = r.get("releaseDate") or r.get("firstAirDate") or ""
+        info = r.get("mediaInfo") or {}
+        out.append({
+            "id": r["id"],
+            "type": r["mediaType"],
+            "title": r.get("title") or r.get("name") or "",
+            "year": date[:4],
+            "poster": TMDB_IMG + r["posterPath"] if r.get("posterPath") else None,
+            "status": _status_label(info.get("status")),
+        })
+    return out[:18]
+
+
+@app.post("/api/seerr/request")
+async def seerr_request(req: Request):
+    body = await req.json()
+    media_type = body.get("type")
+    if media_type not in ("movie", "tv"):
+        raise HTTPException(400, "type must be movie or tv")
+    payload = {"mediaType": media_type, "mediaId": int(body["id"])}
+    if media_type == "tv":
+        payload["seasons"] = "all"
+    await _seerr("POST", "/api/v1/request", json=payload)
+    _cache.pop("recent", None)
+    return {"ok": True}
+
+
+async def _title(media_type: str, tmdb_id: int):
+    async def run():
+        try:
+            d = await _seerr("GET", f"/api/v1/{media_type}/{tmdb_id}")
+            return {"title": d.get("title") or d.get("name") or "",
+                    "poster": TMDB_IMG + d["posterPath"] if d.get("posterPath") else None}
+        except Exception:
+            return {"title": "", "poster": None}
+    return await cached(f"title:{media_type}:{tmdb_id}", 86400, run)
+
+
+@app.get("/api/seerr/recent")
+async def seerr_recent():
+    async def run():
+        data = await _seerr("GET", "/api/v1/request?take=12&skip=0&sort=added")
+        rows = data.get("results", [])
+        metas = await asyncio.gather(*[
+            _title(r["media"]["mediaType"], r["media"]["tmdbId"]) for r in rows])
+        out = []
+        for r, m in zip(rows, metas):
+            label = _status_label(r["media"].get("status"))
+            if r.get("status") == 1:
+                label = "Waiting for approval"
+            elif r.get("status") == 3:
+                label = "Declined"
+            out.append({**m, "status": label})
+        return out
+    return await cached("recent", 30, run)
+
+
+# ---------- Live TV (Tunarr) ----------
+
+def _tunarr_url() -> str:
+    return tunarr_url()
+
+
+_ATTR = re.compile(r'([\w-]+)="([^"]*)"')
+
+
+def _parse_m3u(text: str) -> list[dict]:
+    chans, cur = [], None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#EXTINF"):
+            attrs = dict(_ATTR.findall(line))
+            name = line.rsplit(",", 1)[-1].strip() if "," in line else attrs.get("tvg-name", "")
+            cur = {"id": attrs.get("tvg-id", ""), "number": attrs.get("tvg-chno", ""),
+                   "name": name or attrs.get("tvg-name", ""), "logo": attrs.get("tvg-logo") or None}
+        elif line and not line.startswith("#") and cur is not None:
+            chans.append(cur)
+            cur = None
+    return chans
+
+
+def _xmltv_time(s: str) -> float:
+    s = s.strip()
+    fmt = "%Y%m%d%H%M%S %z" if " " in s else "%Y%m%d%H%M%S"
+    dt = datetime.strptime(s, fmt)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def _parse_xmltv(text: str) -> dict:
+    """channel id -> list of (start, stop, title, subtitle), sorted."""
+    guide: dict = {}
+    root = ET.fromstring(text)
+    for p in root.iter("programme"):
+        try:
+            start, stop = _xmltv_time(p.get("start", "")), _xmltv_time(p.get("stop", ""))
+        except ValueError:
+            continue
+        title = (p.findtext("title") or "").strip()
+        sub = (p.findtext("sub-title") or "").strip()
+        guide.setdefault(p.get("channel", ""), []).append((start, stop, title, sub))
+    for v in guide.values():
+        v.sort()
+    return guide
+
+
+async def _tunarr_data():
+    """(channels, guide) from Tunarr, cached for a minute. None if Tunarr is unreachable."""
+    async def run():
+        if not features()["livetv"]:
+            return None
+        base = _tunarr_url()
+        try:
+            async with httpx.AsyncClient(timeout=10) as c:
+                m3u = (await c.get(f"{base}/api/channels.m3u")).text
+                xml = (await c.get(f"{base}/api/xmltv.xml")).text
+        except Exception:
+            return None
+        chans = _parse_m3u(m3u)
+        try:
+            guide = _parse_xmltv(xml)
+        except ET.ParseError:
+            guide = {}
+        chans.sort(key=lambda c: float(c["number"]) if c["number"].replace(".", "", 1).isdigit() else 9999)
+        return chans, guide
+    return await cached("tunarr", 60, run)
+
+
+@app.get("/api/livetv")
+async def api_livetv():
+    data = await _tunarr_data()
+    if data is None:
+        return None
+    chans, guide = data
+    now = time.time()
+    out = []
+    for ch in chans:
+        progs = guide.get(ch["id"], [])
+        cur = next((p for p in progs if p[0] <= now < p[1]), None)
+        nxt = next((p for p in progs if p[0] > now), None)
+        out.append({
+            "number": ch["number"], "name": ch["name"], "logo": ch["logo"],
+            "now": {"title": cur[2], "sub": cur[3], "start": cur[0], "stop": cur[1]} if cur else None,
+            "next": {"title": nxt[2], "start": nxt[0]} if nxt else None,
+        })
+    return out
+
+
+@app.get("/api/livetv/guide")
+async def api_livetv_guide(hours: float = 3):
+    """Every channel's shows from the current half hour to `hours` ahead (for the guide grid)."""
+    data = await _tunarr_data()
+    if data is None:
+        return None
+    chans, guide = data
+    now = time.time()
+    start = now - (now % 1800)          # round down to the half hour
+    end = start + max(1, min(hours, 12)) * 3600
+    out = []
+    for ch in chans:
+        progs = [{"title": p[2], "sub": p[3], "start": p[0], "stop": p[1]}
+                 for p in guide.get(ch["id"], []) if p[1] > start and p[0] < end]
+        out.append({"number": ch["number"], "name": ch["name"], "logo": ch["logo"], "programs": progs})
+    return {"start": start, "end": end, "now": now, "channels": out}
+
+
+# The TV plays channels through this server so the browser never has to talk to Tunarr directly.
+_tunarr_client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=False)
+
+
+@app.get("/stream/{path:path}")
+async def tunarr_stream(path: str, request: Request):
+    if not features()["livetv"]:
+        raise HTTPException(404, "Live TV is switched off")
+    base = _tunarr_url()
+    url = f"{base}/stream/{path}" + (f"?{request.url.query}" if request.url.query else "")
+    try:
+        resp = await _tunarr_client.send(_tunarr_client.build_request("GET", url), stream=True)
+    except Exception:
+        raise HTTPException(502, "Tunarr unreachable")
+    if resp.is_redirect:
+        loc = resp.headers.get("location", "")
+        await resp.aclose()
+        if loc.startswith(base):
+            loc = loc[len(base):]
+        return RedirectResponse(loc, status_code=302)
+    ctype = resp.headers.get("content-type", "")
+    if "mpegurl" in ctype.lower() or path.endswith(".m3u8"):
+        body = (await resp.aread()).decode("utf-8", "replace").replace(base, "")
+        await resp.aclose()
+        return Response(body, status_code=resp.status_code,
+                        media_type=ctype or "application/vnd.apple.mpegurl",
+                        headers={"Cache-Control": "no-store"})
+
+    async def body_iter():
+        try:
+            async for chunk in resp.aiter_raw():
+                yield chunk
+        finally:
+            await resp.aclose()
+    return StreamingResponse(body_iter(), status_code=resp.status_code,
+                             media_type=ctype or "video/mp2t", headers={"Cache-Control": "no-store"})
+
+
+# ---------- Person alerts (Frigate -> TV pop-ups) ----------
+#
+# Optional settings in ramblebase.yaml (these are the defaults):
+#   alerts:
+#     enabled: true
+#     labels: [person]
+#     cameras: []            # empty = every camera
+#     cooldown_seconds: 120  # one pop-up per camera per 2 minutes
+#     require_zone: false    # true = only pop up when the person walks INTO a Frigate zone
+
+_alerts: collections.deque = collections.deque(maxlen=50)
+_alert_seen: set = set()
+_alert_last_by_cam: dict = {}
+
+
+def _alert_cfg() -> dict:
+    a = load_config().get("alerts") or {}
+    return {
+        "enabled": a.get("enabled", True),
+        "labels": a.get("labels") or ["person"],
+        "cameras": a.get("cameras") or [],
+        "cooldown": float(a.get("cooldown_seconds", 120)),
+        "require_zone": bool(a.get("require_zone", False)),
+    }
+
+
+async def _alert_poller():
+    started = time.time()
+    async with httpx.AsyncClient(timeout=8) as c:
+        while True:
+            await asyncio.sleep(3)
+            try:
+                cfg = _alert_cfg()
+                c_all = load_config()
+                if not cfg["enabled"] or not features(c_all)["cameras"]:
+                    continue
+                base = str((c_all.get("frigate") or {}).get("url") or "").rstrip("/")
+                window = max(started - 30, time.time() - 600)  # only look at the last 10 minutes
+                params = {"labels": ",".join(cfg["labels"]), "after": str(window),
+                          "limit": "20", "include_thumbnails": "0"}
+                if cfg["cameras"]:
+                    params["cameras"] = ",".join(cfg["cameras"])
+                events = (await c.get(f"{base}/api/events", params=params)).json()
+                for ev in sorted(events, key=lambda e: e.get("start_time", 0)):
+                    eid = ev.get("id")
+                    if not eid or eid in _alert_seen:
+                        continue
+                    if ev.get("start_time", 0) < started:
+                        _alert_seen.add(eid)
+                        continue  # was already going on before we started watching
+                    if cfg["require_zone"] and not ev.get("zones"):
+                        # Not in a zone (yet). Keep checking until it enters one or the event ends.
+                        if ev.get("end_time"):
+                            _alert_seen.add(eid)
+                        continue
+                    _alert_seen.add(eid)
+                    cam = ev.get("camera", "")
+                    now = time.time()
+                    if now - _alert_last_by_cam.get(cam, 0) < cfg["cooldown"]:
+                        continue
+                    _alert_last_by_cam[cam] = now
+                    _alerts.append({"ts": now, "kind": "camera", "camera": cam,
+                                    "label": ev.get("label", "person"), "id": eid})
+                if len(_alert_seen) > 2000:
+                    _alert_seen.clear()
+            except Exception:
+                pass  # Frigate down or busy: try again next round
+
+
+# ---------- Homelab watcher (servers down / UPS on battery) ----------
+
+_banners: dict = {}          # key -> {"key", "level", "text"}
+_fails: dict = {}            # server name -> consecutive failed checks
+_ups_on_battery = False
+
+
+def _push_homelab(text: str, level: str):
+    _alerts.append({"ts": time.time(), "kind": "homelab", "level": level, "text": text})
+
+
+async def _homelab_watcher():
+    global _ups_on_battery
+    await asyncio.sleep(10)
+    while True:
+        try:
+            c = load_config()
+            on = features(c)
+            items = status_servers(c) if on["status"] else []
+            names = {i["name"] for i in items}
+            # A server (or the UPS) that was switched off on /setup shouldn't keep a banner up.
+            for key in list(_banners):
+                if key.startswith("down:") and key != "down:NUT" and key[5:] not in names:
+                    del _banners[key]
+            if not on["ups"]:
+                for key in ("down:NUT", "ups", "ups-low"):
+                    _banners.pop(key, None)
+            results = await asyncio.gather(*[_probe(i["host"], int(i["port"])) for i in items])
+            for item, up in zip(items, results):
+                name = item["name"]
+                key = f"down:{name}"
+                if up:
+                    if key in _banners:
+                        del _banners[key]
+                        _push_homelab(f"\u2713 {name} is back up", "good")
+                    _fails[name] = 0
+                else:
+                    _fails[name] = _fails.get(name, 0) + 1
+                    if _fails[name] == 2:  # two misses in a row = really down
+                        _banners[key] = {"key": key, "level": "bad", "text": f"{name} is down"}
+                        _push_homelab(f"\u26a0 {name} is down", "bad")
+
+            u = c.get("ups") or {}
+            if on["ups"]:
+                ups = await _nut(u["host"], int(u.get("port", 3493)), u.get("name", ""))
+                # The UPS monitor itself counts as a server: two missed checks = down.
+                if ups is None:
+                    _fails["NUT"] = _fails.get("NUT", 0) + 1
+                    if _fails["NUT"] == 2:
+                        _banners["down:NUT"] = {"key": "down:NUT", "level": "bad",
+                                                "text": "UPS monitor (NUT) is down \u2014 power alerts are off"}
+                        _push_homelab("\u26a0 UPS monitor (NUT) is down", "bad")
+                else:
+                    if "down:NUT" in _banners:
+                        del _banners["down:NUT"]
+                        _push_homelab("\u2713 UPS monitor (NUT) is back up", "good")
+                    _fails["NUT"] = 0
+                if ups:
+                    left = f" \u00b7 about {ups['runtime_min']} min left" if ups.get("runtime_min") is not None else ""
+                    if ups["on_battery"]:
+                        _banners["ups"] = {"key": "ups", "level": "bad",
+                                           "text": f"UPS on battery \u2014 {ups['charge']}%{left}"}
+                        if not _ups_on_battery:
+                            _push_homelab(f"\u26a0 UPS on battery \u2014 {ups['charge']}%{left}", "bad")
+                        low = ups.get("low") or ups["charge"] < 30
+                        if low and "ups-low" not in _banners:
+                            _banners["ups-low"] = {"key": "ups-low", "level": "bad",
+                                                   "text": f"UPS battery low \u2014 {ups['charge']}%"}
+                            _push_homelab(f"\u26a0 UPS battery low \u2014 {ups['charge']}%{left}", "bad")
+                    elif _ups_on_battery:
+                        _banners.pop("ups", None)
+                        _banners.pop("ups-low", None)
+                        _push_homelab("\u2713 Power is back \u2014 UPS on line", "good")
+                    _ups_on_battery = ups["on_battery"]
+        except Exception:
+            pass
+        await asyncio.sleep(30)
+
+
+@app.get("/api/banners")
+async def api_banners():
+    return list(_banners.values())
+
+
+@app.on_event("startup")
+async def _start_alert_poller():
+    try:
+        settings.ensure_config()
+    except OSError:
+        pass
+    asyncio.create_task(_alert_poller())
+    asyncio.create_task(_homelab_watcher())
+
+
+@app.get("/api/alerts")
+async def api_alerts(since: float = 0):
+    """New pop-ups since a server timestamp. Call with since=0 first to get the current time."""
+    now = time.time()
+    if since <= 0:
+        return {"now": now, "alerts": []}
+    return {"now": now, "alerts": [a for a in _alerts if a["ts"] > since]}
+
+
+# ---------- Frigate snapshot fallback ----------
+
+@app.get("/api/frigate/{camera}/latest.jpg")
+async def frigate_snapshot(camera: str, bbox: int = 0, h: int = 360):
+    c = load_config()
+    if not features(c)["cameras"]:
+        raise HTTPException(404, "Cameras are switched off")
+    base = str((c.get("frigate") or {}).get("url") or "").rstrip("/")
+    h = max(120, min(h, 1080))
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            resp = await c.get(f"{base}/api/{quote(camera)}/latest.jpg?h={h}" + ("&bbox=1" if bbox else ""))
+        return Response(resp.content, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+    except Exception:
+        raise HTTPException(502, "Frigate unreachable")
+
+
+
+# ---------- Plex rows (Continue Watching / Recently Added) ----------
+
+def _plex_url() -> str:
+    return plex_url()
+
+
+async def _plex(path: str, **params):
+    if not features()["plex"]:
+        return None
+    params["X-Plex-Token"] = secret("plex")
+    async with httpx.AsyncClient(timeout=8) as c:
+        r = await c.get(_plex_url() + path, params=params, headers={"Accept": "application/json"})
+    r.raise_for_status()
+    return r.json().get("MediaContainer", {})
+
+
+async def _plex_machine_id():
+    async def run():
+        try:
+            mc = await _plex("/identity")
+            return (mc or {}).get("machineIdentifier")
+        except Exception:
+            return None
+    return await cached("plex_mid", 3600, run)
+
+
+def _plex_item(m: dict, mid: str | None) -> dict:
+    t = m.get("type")
+    if t == "episode":
+        title = m.get("grandparentTitle", "")
+        sub = f"S{m.get('parentIndex', 0)} E{m.get('index', 0)} \u00b7 {m.get('title', '')}"
+        thumb = m.get("grandparentThumb") or m.get("thumb")
+    elif t == "season":
+        title = m.get("parentTitle", "") or m.get("title", "")
+        sub = m.get("title", "")
+        thumb = m.get("thumb") or m.get("parentThumb")
+    else:
+        title = m.get("title", "")
+        sub = str(m.get("year", "")) if m.get("year") else ""
+        thumb = m.get("thumb")
+    dur, off = m.get("duration") or 0, m.get("viewOffset") or 0
+    key = m.get("ratingKey", "")
+    return {
+        "title": title, "sub": sub,
+        "poster": f"/api/plex/img?path={quote(thumb, safe='')}" if thumb else None,
+        "progress": round(off / dur, 3) if dur and off else 0,
+        "uri": (f"plex://server://{mid}/com.plexapp.plugins.library/library/metadata/{key}"
+                if mid and key else None),
+    }
+
+
+@app.get("/api/plex/rows")
+async def api_plex_rows():
+    async def run():
+        if not features()["plex"]:
+            return {"enabled": False, "continue": [], "recent": []}
+        try:
+            mid = await _plex_machine_id()
+            deck = await _plex("/library/onDeck")
+            recent = await _plex("/library/recentlyAdded",
+                                 **{"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "20"})
+        except Exception:
+            return None
+        return {
+            "enabled": True,
+            "continue": [_plex_item(m, mid) for m in (deck or {}).get("Metadata", [])][:15],
+            "recent": [_plex_item(m, mid) for m in (recent or {}).get("Metadata", [])][:20],
+        }
+    return await cached("plex_rows", 60, run)
+
+
+@app.get("/api/plex/img")
+async def plex_img(path: str):
+    if not features()["plex"] or not path.startswith("/library/"):
+        raise HTTPException(404, "No image")
+    params = {"width": "240", "height": "360", "minSize": "1", "upscale": "1",
+              "url": path, "X-Plex-Token": secret("plex")}
+    try:
+        async with httpx.AsyncClient(timeout=8) as c:
+            r = await c.get(_plex_url() + "/photo/:/transcode", params=params)
+    except Exception:
+        raise HTTPException(502, "Plex unreachable")
+    if r.status_code != 200:
+        raise HTTPException(r.status_code, "Plex image error")
+    return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"),
+                    headers={"Cache-Control": "max-age=86400"})
+
+
+# ---------- Background photos ----------
+
+def _bg_files() -> list[Path]:
+    if not BG_DIR.is_dir():
+        return []
+    # Subfolders are fine too (e.g. a whole folder copied over with scp -r).
+    return sorted(p for p in BG_DIR.rglob("*") if p.is_file() and p.suffix.lower() in BG_EXTS
+                  and not any(part.startswith(".") for part in p.relative_to(BG_DIR).parts))
+
+
+@app.get("/api/backgrounds")
+async def api_backgrounds():
+    return [p.relative_to(BG_DIR).as_posix() for p in _bg_files()]
+
+
+_bg_cache: dict = {}
+
+
+def _render_bg(path: Path) -> bytes:
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        im = ImageOps.fit(im, (1920, 1080), Image.LANCZOS)
+        from io import BytesIO
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=82, optimize=True)
+        return buf.getvalue()
+
+
+@app.get("/bg/{name:path}")
+async def background(name: str):
+    files = {p.relative_to(BG_DIR).as_posix(): p for p in _bg_files()}
+    path = files.get(name)
+    if not path:
+        raise HTTPException(404, "No such background")
+    key = (name, path.stat().st_mtime)
+    data = _bg_cache.get(key)
+    if data is None:
+        try:
+            data = await asyncio.to_thread(_render_bg, path)
+        except Exception:
+            raise HTTPException(415, "Couldn't read that image")
+        if len(_bg_cache) > 40:
+            _bg_cache.clear()
+        _bg_cache[key] = data
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+# ---------- Settings page (/setup) ----------
+#
+# A web page for switching apps on and off and filling in their addresses, so nobody has to
+# edit ramblebase.yaml by hand (they still can: the page writes to the same file).
+# Set SETUP_PIN in .env to make the page ask for a PIN before showing or saving anything.
+
+def _check_pin(request: Request):
+    if SETUP_PIN and not hmac.compare_digest(request.headers.get("x-setup-pin", ""), SETUP_PIN):
+        raise HTTPException(401, "PIN needed")
+
+
+def _clean_url(v) -> str:
+    v = str(v or "").strip().rstrip("/")
+    if v and not re.match(r"^https?://[^\s/]+", v):
+        raise HTTPException(400, f"{v} doesn't look like an address. Start it with http://")
+    return v
+
+
+def _int(v, name: str, lo: int, hi: int) -> int:
+    try:
+        n = int(str(v).strip())
+    except ValueError:
+        raise HTTPException(400, f"{name} must be a number")
+    if not lo <= n <= hi:
+        raise HTTPException(400, f"{name} must be between {lo} and {hi}")
+    return n
+
+
+def _hhmm(v, name: str) -> str:
+    v = str(v or "").strip()
+    if not re.match(r"^([01]?\d|2[0-3]):[0-5]\d$", v):
+        raise HTTPException(400, f"{name} must look like 23:00")
+    return v
+
+
+def _setup_view() -> dict:
+    c = load_config()
+    loc = c.get("location") or {}
+    fr = c.get("frigate") or {}
+    al = c.get("alerts") or {}
+    ups = c.get("ups") or {}
+    q = c.get("quiet_hours") or {}
+    sec = lambda n: settings.section(c, n) or {}
+    return {
+        "pin_required": bool(SETUP_PIN),
+        "ready": features(c),
+        "general": {"idle_minutes": c.get("idle_minutes", 10), "drift_seconds": c.get("drift_seconds", 120),
+                    "quiet_start": q.get("start", "23:00"), "quiet_end": q.get("end", "06:00")},
+        "location": {"enabled": switched_on(c, "location"), "name": loc.get("name", ""),
+                     "lat": loc.get("lat", ""), "lon": loc.get("lon", "")},
+        "frigate": {"enabled": switched_on(c, "frigate"), "url": fr.get("url", ""),
+                    "standby_stream": fr.get("standby_stream", "birdseye"),
+                    "cameras": fr.get("cameras") or [],
+                    "alerts": al.get("enabled", True) is not False,
+                    "require_zone": bool(al.get("require_zone", False))},
+        "seerr": {"enabled": switched_on(c, "seerr"), "url": sec("seerr").get("url", ""),
+                  "key": settings.secret_source("seerr")},
+        "plex": {"enabled": switched_on(c, "plex"), "url": sec("plex").get("url", ""),
+                 "key": settings.secret_source("plex")},
+        "tunarr": {"enabled": switched_on(c, "tunarr"), "url": sec("tunarr").get("url", "")},
+        "ups": {"enabled": switched_on(c, "ups"), "host": ups.get("host", ""),
+                "port": ups.get("port", 3493), "name": ups.get("name", "")},
+        "status": {"enabled": switched_on(c, "status"), "servers": status_servers(c)},
+    }
+
+
+@app.get("/api/setup")
+async def api_setup_get(request: Request):
+    _check_pin(request)
+    return _setup_view()
+
+
+@app.post("/api/setup")
+async def api_setup_save(request: Request):
+    _check_pin(request)
+    b = await request.json()
+    ch: dict = {}
+    if "general" in b:
+        g = b["general"]
+        ch["general"] = {
+            "idle_minutes": _int(g.get("idle_minutes", 10), "Idle minutes", 1, 240),
+            "drift_seconds": _int(g.get("drift_seconds", 120), "Drift seconds", 10, 3600),
+            "quiet_hours": {"start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
+                            "end": _hhmm(g.get("quiet_end"), "Quiet hours end")},
+        }
+    if "location" in b:
+        l = b["location"]
+        lat, lon = str(l.get("lat", "")).strip(), str(l.get("lon", "")).strip()
+        try:
+            lat_v = round(float(lat), 2) if lat else ""
+            lon_v = round(float(lon), 2) if lon else ""
+        except ValueError:
+            raise HTTPException(400, "Latitude and longitude must be numbers (use Find to look them up)")
+        ch["location"] = {"enabled": bool(l.get("enabled")), "name": str(l.get("name", "")).strip(),
+                          "lat": lat_v, "lon": lon_v}
+    if "frigate" in b:
+        f = b["frigate"]
+        cams = [str(x).strip() for x in (f.get("cameras") or []) if str(x).strip()]
+        ch["frigate"] = {"enabled": bool(f.get("enabled")), "url": _clean_url(f.get("url")),
+                         "standby_stream": str(f.get("standby_stream") or "birdseye").strip(),
+                         "cameras": cams}
+        ch["alerts"] = {"enabled": bool(f.get("alerts", True)), "require_zone": bool(f.get("require_zone"))}
+    for name in ("seerr", "plex"):
+        if name in b:
+            ch[name] = {"enabled": bool(b[name].get("enabled")), "url": _clean_url(b[name].get("url"))}
+            new_key = str(b[name].get("new_key") or "").strip()
+            if new_key:
+                ch.setdefault("secrets", {})[name] = new_key
+    if "tunarr" in b:
+        ch["tunarr"] = {"enabled": bool(b["tunarr"].get("enabled")), "url": _clean_url(b["tunarr"].get("url"))}
+    if "ups" in b:
+        u = b["ups"]
+        ch["ups"] = {"enabled": bool(u.get("enabled")), "host": str(u.get("host", "")).strip(),
+                     "port": _int(u.get("port") or 3493, "UPS port", 1, 65535),
+                     "name": str(u.get("name", "")).strip()}
+    if "status" in b:
+        servers = []
+        for s in b["status"].get("servers") or []:
+            name, host = str(s.get("name", "")).strip(), str(s.get("host", "")).strip()
+            if not (name or host):
+                continue
+            if not (name and host):
+                raise HTTPException(400, "Each server needs a name and an address")
+            servers.append({"name": name, "host": host, "port": _int(s.get("port"), f"{name} port", 1, 65535)})
+        ch["status"] = {"enabled": bool(b["status"].get("enabled")), "servers": servers}
+    try:
+        await asyncio.to_thread(settings.save, ch)
+    except OSError as e:
+        raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}). "
+                                 "Is the config folder mounted read-only in docker-compose.yml?")
+    _cache.clear()   # so the TV sees the change straight away
+    return _setup_view()
+
+
+async def _try_get(url: str, **kw):
+    async with httpx.AsyncClient(timeout=6, follow_redirects=True) as c:
+        return await c.get(url, **kw)
+
+
+def _why(e: Exception, what: str, url: str) -> str:
+    if isinstance(e, httpx.ConnectError):
+        return f"Couldn't connect to {url}. Check the address and port, and that {what} is running."
+    if isinstance(e, httpx.TimeoutException):
+        return f"{url} didn't answer in time. Is that the right address?"
+    return f"Couldn't reach {what}: {type(e).__name__}"
+
+
+@app.post("/api/setup/test/{name}")
+async def api_setup_test(name: str, request: Request):
+    """Try the settings typed on the page (before saving). Returns {ok, message, ...}."""
+    _check_pin(request)
+    b = await request.json()
+    try:
+        if name == "frigate":
+            url = _clean_url(b.get("url"))
+            r = await _try_get(f"{url}/api/config")
+            cams = sorted((r.json().get("cameras") or {}).keys())
+            bird = (r.json().get("birdseye") or {})
+            note = "" if bird.get("restream") else " Birdseye restream is off, so the TV will show snapshots instead of live video."
+            return {"ok": True, "cameras": cams,
+                    "message": f"Found Frigate with {len(cams)} camera(s): {', '.join(cams) or 'none'}.{note}"}
+        if name == "seerr":
+            url = _clean_url(b.get("url"))
+            key = str(b.get("new_key") or "").strip() or secret("seerr")
+            if not key:
+                return {"ok": False, "message": "Paste the API key from Seerr > Settings > General first."}
+            r = await _try_get(f"{url}/api/v1/request?take=1", headers={"X-Api-Key": key})
+            if r.status_code in (401, 403):
+                return {"ok": False, "message": "Seerr answered, but it rejected that API key."}
+            r.raise_for_status()
+            return {"ok": True, "message": "Seerr answered and the API key works."}
+        if name == "plex":
+            url = _clean_url(b.get("url"))
+            token = str(b.get("new_key") or "").strip() or secret("plex")
+            if not token:
+                return {"ok": False, "message": "Paste your Plex token first."}
+            r = await _try_get(f"{url}/library/sections", params={"X-Plex-Token": token},
+                               headers={"Accept": "application/json"})
+            if r.status_code == 401:
+                return {"ok": False, "message": "Plex answered, but it rejected that token."}
+            r.raise_for_status()
+            libs = [d.get("title", "") for d in r.json().get("MediaContainer", {}).get("Directory", [])]
+            return {"ok": True, "message": f"Plex works. Libraries: {', '.join(libs) or 'none'}."}
+        if name == "tunarr":
+            url = _clean_url(b.get("url"))
+            r = await _try_get(f"{url}/api/channels.m3u")
+            r.raise_for_status()
+            chans = _parse_m3u(r.text)
+            return {"ok": True, "message": f"Tunarr works with {len(chans)} channel(s)."
+                                           + ("" if chans else " Make a channel in Tunarr first.")}
+        if name == "ups":
+            host = str(b.get("host", "")).strip()
+            port = _int(b.get("port") or 3493, "UPS port", 1, 65535)
+            if not host:
+                return {"ok": False, "message": "Type the address of the computer running NUT."}
+            u = await _nut(host, port, str(b.get("name", "")).strip())
+            if not u:
+                return {"ok": False, "message": f"No UPS answered at {host}:{port}. NUT must allow "
+                                                "connections from this server (LISTEN 0.0.0.0 in upsd.conf)."}
+            return {"ok": True, "message": f"UPS found: {u['charge']}% charged"
+                                           + (", on battery" if u["on_battery"] else ", on mains power") + "."}
+        if name == "status":
+            servers = [s for s in (b.get("servers") or []) if s.get("host") and s.get("port")]
+            ups = await asyncio.gather(*[_probe(str(s["host"]).strip(), int(s["port"])) for s in servers])
+            return {"ok": all(ups), "results": [{"name": s.get("name", ""), "up": u} for s, u in zip(servers, ups)],
+                    "message": f"{sum(ups)} of {len(servers)} answered."}
+        if name == "location":
+            q = str(b.get("name", "")).strip()
+            if not q:
+                return {"ok": False, "message": "Type a town or city first."}
+            r = await _try_get("https://geocoding-api.open-meteo.com/v1/search",
+                               params={"name": q, "count": 5, "language": "en"})
+            places = [{"name": p.get("name", ""), "area": ", ".join(x for x in (p.get("admin1"), p.get("country")) if x),
+                       "lat": round(p["latitude"], 2), "lon": round(p["longitude"], 2)}
+                      for p in r.json().get("results") or []]
+            if not places:
+                return {"ok": False, "message": f"Couldn't find {q}. Try the nearest bigger town."}
+            return {"ok": True, "places": places, "message": "Pick your town below."}
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as e:
+        return {"ok": False, "message": f"It answered with error {e.response.status_code}. Is that the right address?"}
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return {"ok": False, "message": "Something answered, but it isn't the app we expected. Check the port."}
+    except Exception as e:
+        if name == "location":
+            return {"ok": False, "message": "Couldn't reach the weather service to look up towns. "
+                                            "Type the latitude and longitude instead."}
+        return {"ok": False, "message": _why(e, name.capitalize(), str(b.get("url") or b.get("host") or ""))}
+    raise HTTPException(404, "Unknown app")
+
+
+@app.get("/setup")
+async def setup_page():
+    return FileResponse(STATIC / "setup.html", headers={"Cache-Control": "no-cache"})
+
+
+# ---------- APK download + dashboard ----------
+
+@app.get("/ramblebase.apk")
+async def apk():
+    if not APK_PATH.exists():
+        raise HTTPException(404, "APK not built yet")
+    return FileResponse(APK_PATH, media_type="application/vnd.android.package-archive",
+                        filename="ramblebase.apk", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/version")
+async def api_version():
+    # Changes whenever any dashboard file changes, so the TV knows to reload.
+    # Also changes when the settings change, so a switch flipped on /setup shows up within 2 minutes.
+    stamp = max(f.stat().st_mtime for f in STATIC.rglob("*") if f.is_file())
+    for f in (CONFIG_PATH, settings.SECRETS_PATH):
+        if f.exists():
+            stamp = max(stamp, f.stat().st_mtime)
+    return {"version": str(int(stamp))}
+
+
+@app.get("/healthz")
+async def healthz():
+    return JSONResponse({"ok": True})
+
+
+@app.get("/")
+async def index():
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")

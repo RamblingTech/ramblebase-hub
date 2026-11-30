@@ -1,0 +1,245 @@
+# RambleBase
+
+A Fire TV home screen that's actually yours, served from your own homelab.
+
+- **Your apps only.** One clean row, no ads, no Amazon rows.
+- **Switch on what you have.** Every homelab feature has an on/off switch on a settings page.
+  Don't run Frigate or Plex? Leave them off and they never show up on the TV.
+- **Request movies and shows from the couch** (Seerr / Overseerr / Jellyseerr).
+- **Cameras when nobody's watching** (Frigate Birdseye), with person pop-ups over any app.
+  No cameras? Standby is a big drifting clock instead.
+- **Your own Live TV channels** with a TV guide (Tunarr).
+- **Plex rows:** Continue Watching and Recently Added.
+- **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
+- **Updates itself.** Push a change and every TV picks it up, no reinstalling.
+
+It's two pieces:
+
+| Piece | Where it runs | What it does |
+|---|---|---|
+| **Server** | A Docker container on any box on your network | Serves the home screen, the settings page, and talks to your homelab |
+| **Stick app** | The Fire TV Stick | Takes over the Home button, launches your apps, switches to standby when idle |
+
+All the screens are web pages from the server, so changing the look, the apps or a setting never
+means reinstalling anything on the stick.
+
+---
+
+## What you need
+
+### A Fire TV device that runs **Fire OS**, not Vega OS
+
+Amazon's newest sticks run **Vega OS**, which can't install outside apps at all. Those will not work.
+
+| Device | Works? |
+|---|---|
+| Fire TV Stick 4K Select | ❌ Vega OS |
+| Fire TV Stick HD (2026) | ❌ Vega OS |
+| Fire TV Stick 4K Max (2nd gen, 2023) | ✅ Fire OS 8, should work, not tested yet |
+| Fire TV Stick 4K Plus | ✅ Fire OS 8, should work, not tested yet |
+| Fire TV Cube | ✅ Fire OS, should work, not tested yet |
+| Fire TV Stick 3rd gen / Lite / older 4K | ✅ Fire OS 7, **tested** (3rd gen, Fire OS 7.7.1.7) |
+
+**Check before you buy or set up:** *Settings → My Fire TV → About*. It must say **Fire OS**.
+
+Tip: once it's set up, block Amazon's update servers in your DNS (Pi-hole / AdGuard) so a future update
+can't break the Home button takeover:
+
+```
+softwareupdates.amazon.com
+d1s31zyz7dcc2d.cloudfront.net
+```
+
+(That also stops security updates. Your call.)
+
+### A box to run the server
+
+Anything on your home network with **Docker + Docker Compose** that stays on: a VM, an LXC with Docker,
+a Raspberry Pi 4/5, an old PC. It must be on the same network as the stick.
+
+### Optional: the homelab apps it can talk to
+
+All optional. Switch on the ones you have on the settings page.
+
+| App | What it adds | Usual port |
+|---|---|---|
+| Frigate | Camera standby view + person pop-ups | 5000 |
+| Seerr / Overseerr / Jellyseerr | Request screen | 5055 |
+| Plex | Continue Watching + Recently Added rows | 32400 |
+| Tunarr | Live TV channels + TV guide | 8000 |
+| NUT | UPS battery + power-out alerts | 3493 |
+| Anything with an open port | Up/down chips + down alerts | any |
+
+---
+
+## Getting started (from scratch)
+
+Replace `SERVER-IP` with your Docker box's IP and `STICK-IP` with the stick's IP everywhere below.
+
+### 1. Get the code onto your Docker box
+
+```
+sudo apt update && sudo apt install -y git && git clone https://github.com/RamblingTech/ramblebase-hub.git && cd ramblebase-hub
+```
+
+### 2. Tell it which stick to install on
+
+```
+cp .env.example .env && nano .env
+```
+
+Set `STICKS=` to your stick's IP (several sticks: comma-separated). Save: **Ctrl+X**, **Y**, **Enter**.
+
+### 3. Start the server
+
+```
+docker compose up -d --build && docker compose logs --tail 20 ramblebase
+```
+
+### 4. Switch on your apps
+
+Open `http://SERVER-IP:8088/setup` in a browser on your PC or phone.
+
+- Flip on each app you have, type its address, press **Test**, then **Save**.
+- Weather: type your town, press **Find**, pick it, **Save**.
+- Anything left off simply doesn't appear on the TV.
+
+Check the home screen in a browser: `http://SERVER-IP:8088`
+
+> Prefer files? Everything on that page is saved in `config/ramblebase.yaml`, so `nano` works too
+> (`docker compose restart ramblebase` after editing). API keys and tokens are kept in
+> `config/secrets.yaml`, which is never committed.
+
+### 5. Get the stick ready
+
+On the stick:
+
+1. *Settings → My Fire TV → About* → highlight the device name → press the center button **7 times**
+   until it says you're a developer.
+2. *Back* → *Developer Options* → turn on **ADB Debugging**.
+3. *About → Network* → note the stick's IP address (that's the one in `STICKS`).
+
+### 6. Build the stick app
+
+```
+docker compose --profile build run --rm apkbuilder
+```
+
+The first build takes 10–15 minutes (it downloads the Android tools once). It ends with
+`APK ready: apk/ramblebase.apk`.
+
+> **Back up the `android-keys/` folder** it creates. That's the app's signing key. Lose it and
+> future updates won't install over the top (you'd have to uninstall and reinstall once).
+
+### 7. Install it on the stick
+
+```
+docker compose --profile build run --rm stickupdate
+```
+
+The first time, the TV asks **Allow USB debugging?** Tick *Always allow from this computer*, press
+**OK**, then run the same command again. It ends with `updated stick STICK-IP (server http://SERVER-IP:8088/)`.
+
+That one command installs the app, tells it where your server is, hands it the Home button, and turns
+off Amazon's screensaver. Run it again any time to repair a stick.
+
+### 8. Test it
+
+- Press **Home** → RambleBase.
+- Open an app, press **Home** → back to RambleBase.
+- Leave it alone for `idle_minutes` (10 by default) with nothing playing → standby comes up.
+  Any button → back home.
+
+### 9. Turn on automatic updates (optional)
+
+```
+crontab -e
+```
+
+Add this line at the bottom, save (**Ctrl+X**, **Y**, **Enter**):
+
+```
+*/10 * * * * $HOME/ramblebase-hub/scripts/auto-update.sh >> $HOME/ramblebase-hub/auto-update.log 2>&1
+```
+
+Every 10 minutes it checks GitHub. If nothing changed it does nothing. If the screens changed, the
+server rebuilds and every TV reloads itself. If the stick app changed, it rebuilds the app and installs
+it on every stick in `STICKS`.
+
+---
+
+## Frigate: turning on Birdseye
+
+For live video in standby (instead of snapshots), add this to Frigate's config at the top level
+(no spaces before `birdseye:`), then **Save & Restart**:
+
+```yaml
+birdseye:
+  enabled: true
+  mode: continuous
+  restream: true
+  width: 1280
+  height: 960
+  quality: 8
+```
+
+Use `height: 720` if your cameras are 16:9 rather than 4:3. Check it at `http://FRIGATE-IP:5000/#birdseye`.
+
+Person pop-ups also need Frigate's object detection switched on (`detect: enabled: true`).
+
+---
+
+## Updating by hand
+
+```
+cd ~/ramblebase-hub && git pull && docker compose up -d --build
+```
+
+If the stick app changed too:
+
+```
+docker compose --profile build run --rm apkbuilder && docker compose --profile build run --rm stickupdate
+```
+
+## Undo everything
+
+From a PC with ADB (Windows: `winget install Google.PlatformTools`, then a new **Command Prompt**):
+
+```
+adb connect STICK-IP:5555 && adb uninstall com.theramblingtech.ramblebase
+```
+
+Amazon's home screen comes straight back.
+
+---
+
+## Troubleshooting — The Common Snags
+
+- **"RambleBase doesn't know where its server is yet"** on the TV → run step 7 again.
+  If it says it couldn't work out the server's address, add `SERVER_URL=http://SERVER-IP:8088/` to `.env`.
+- **"RambleBase can't reach the server"** → the container is down. `docker compose ps`, then press
+  **Try again** on the TV.
+- **`stickupdate` says FAILED** → the stick is off, ADB Debugging is off, or you haven't approved this
+  server on the TV yet (look for the prompt, tick *Always allow*).
+- **An app's card says "Needs setup"** → it's switched on but missing its address or key. Press **Test**
+  to see what's wrong.
+- **Settings page says it couldn't save** → `config` must not be mounted read-only in `docker-compose.yml`.
+- **Standby shows snapshots instead of smooth video** → Birdseye `restream: true` is missing in Frigate.
+- **No person pop-ups** → Frigate's detection is off, or nobody's been seen yet. Check Frigate's *Review* page.
+- **UPS Test fails** → NUT only answers machines it's told to: set `LISTEN 0.0.0.0 3493` in `upsd.conf`
+  on the NUT box and allow this server in `upsd.users`.
+- **Status chip shows red for something that's up** → the port is wrong for that service.
+- **Home button shows Amazon's screen and stays there** → an Amazon update switched the takeover off.
+  Run step 7 again.
+
+## Known limits
+
+- **Not tested on Fire OS 8 yet** (4K Max 2nd gen, 4K Plus). It should work. Reports welcome.
+- **The Fire TV Settings tile** opens Settings but can bounce back to RambleBase. Hold **Home** for
+  2 seconds → *Settings* instead.
+- **Pausing counts as idle.** A paused movie with nobody touching the remote switches to standby
+  after `idle_minutes`.
+- **The settings page has no password by default.** Anyone on your network can open it. Set
+  `SETUP_PIN` in `.env` to require a PIN.
+- **Google TV / Chromecast with Google TV** isn't supported (different home screen app).
+- **Amazon can break the Home button takeover** with a firmware update. Another reason to block updates.

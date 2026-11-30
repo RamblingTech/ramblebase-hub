@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RambleBase settings</title>
+<style>
+  :root { --bg:#0b1410; --card:#13221b; --line:#24382e; --green:#2fbf71; --blue:#2d8cf0;
+          --text:#eef5f1; --muted:#8fa89b; --bad:#e5484d; --warn:#e0a526; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { margin: 0 0 4px; font-size: 30px; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+  .lead a { color: var(--blue); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  .head { display: flex; align-items: center; gap: 14px; }
+  .head h2 { margin: 0; font-size: 20px; flex: 1; }
+  .head h2 small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .chip { font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .chip.on { color: var(--green); border-color: var(--green); }
+  .chip.need { color: var(--warn); border-color: var(--warn); }
+  .switch { position: relative; width: 52px; height: 28px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 999px; background: #33473d; cursor: pointer; transition: .2s; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: .2s; }
+  .switch input:checked + span { background: var(--green); }
+  .switch input:checked + span::after { transform: translateX(24px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .body { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .card.off .body .fields { display: none; }
+  .card.off .body .offnote { display: block; }
+  .offnote { display: none; color: var(--muted); margin: 0; }
+  .help { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .help code, .lead code { background: #0b1410; padding: 1px 6px; border-radius: 4px; color: var(--text); }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=password], input[type=number], input[type=time] {
+    width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: #0b1410;
+    border: 1px solid var(--line); border-radius: 8px; }
+  input:focus { outline: 2px solid var(--blue); border-color: transparent; }
+  input:disabled { opacity: .6; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .grid3 { display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .check { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 15px; margin-top: 14px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--green); }
+  .buttons { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  button { font: inherit; border-radius: 8px; padding: 9px 18px; cursor: pointer; border: 1px solid var(--line); background: #1b2e25; color: var(--text); }
+  button.primary { background: var(--green); border-color: var(--green); color: #06130c; font-weight: 600; }
+  button.small { padding: 6px 12px; font-size: 14px; }
+  button.x { padding: 6px 12px; color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  .msg { margin-top: 12px; font-size: 15px; }
+  .msg.ok { color: var(--green); } .msg.bad { color: var(--bad); }
+  .places button { display: block; width: 100%; text-align: left; margin-top: 6px; }
+  .results span { display: inline-block; margin: 6px 6px 0 0; }
+  #pin { max-width: 360px; }
+  footer { color: var(--muted); font-size: 14px; margin-top: 30px; }
+  @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } .grid3 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RambleBase settings</h1>
+  <p class="lead">Switch on the apps you have, fill in their addresses, press <b>Test</b>, then <b>Save</b>.
+    Anything switched off disappears from the TV. The TV picks up a change within about 2 minutes.
+    These settings live in <code>config/ramblebase.yaml</code>, so you can also edit them with nano.</p>
+
+  <div id="pinbox" class="card" hidden>
+    <div class="head"><h2>Enter the setup PIN<small>Set as SETUP_PIN in the server's .env file.</small></h2></div>
+    <div class="body"><input id="pin" type="password" autocomplete="off">
+      <div class="buttons"><button class="primary" id="pin-go">Unlock</button></div>
+      <div class="msg bad" id="pin-msg"></div></div>
+  </div>
+
+  <div id="cards" hidden>
+
+  <!-- GENERAL -->
+  <div class="card" data-sec="general">
+    <div class="head"><h2>Screen and timers<small>When the camera or clock screen comes up, and when the TV goes dark at night.</small></h2></div>
+    <div class="body"><div class="fields">
+      <div class="grid2">
+        <div><label for="g-idle">Minutes with no remote presses before standby</label><input id="g-idle" type="number" min="1" max="240"></div>
+        <div><label for="g-drift">Seconds between burn-in shifts</label><input id="g-drift" type="number" min="10" max="3600"></div>
+        <div><label for="g-qs">Quiet hours start (screen goes dark)</label><input id="g-qs" type="time"></div>
+        <div><label for="g-qe">Quiet hours end</label><input id="g-qe" type="time"></div>
+      </div>
+      <div class="buttons"><button class="primary save">Save</button></div>
+      <div class="msg"></div>
+    </div></div>
+  </div>
+
+  <!-- WEATHER -->
+  <div class="card" data-sec="location">
+    <div class="head"><h2>Weather<small>Temperature on the home screen and the camera screen. Free, no account needed.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Weather on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: no weather on the TV.</p><div class="fields">
+      <p class="help">Type your town and press Find. The weather comes from Open-Meteo.</p>
+      <label for="l-name">Town or city</label><input id="l-name" type="text" placeholder="e.g. Nashville">
+      <div class="buttons"><button class="small find">Find</button></div>
+      <div class="places"></div>
+      <div class="grid2">
+        <div><label for="l-lat">Latitude</label><input id="l-lat" type="text"></div>
+        <div><label for="l-lon">Longitude</label><input id="l-lon" type="text"></div>
+      </div>
+      <div class="buttons"><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <!-- CAMERAS -->
+  <div class="card" data-sec="frigate">
+    <div class="head"><h2>Cameras (Frigate)<small>Live camera view when the TV is idle, and pop-ups when a person shows up.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Cameras on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: standby shows a drifting clock instead of cameras, and there are no person pop-ups.</p><div class="fields">
+      <p class="help">Frigate's web address, usually port 5000. For live video, turn on <code>birdseye: restream: true</code> in Frigate; without it the TV shows snapshots.</p>
+      <label for="f-url">Frigate address</label><input id="f-url" type="text" placeholder="http://192.168.1.60:5000">
+      <label for="f-stream">Standby stream</label><input id="f-stream" type="text" placeholder="birdseye">
+      <label for="f-cams">Cameras for the snapshot view (Test fills these in)</label><input id="f-cams" type="text" placeholder="front_door, driveway">
+      <label class="check"><input type="checkbox" id="f-alerts"> Pop up a snapshot over any app when a person is seen</label>
+      <label class="check"><input type="checkbox" id="f-zone"> Only when they walk into a Frigate zone (fewer false alarms)</label>
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <!-- SEERR -->
+  <div class="card" data-sec="seerr">
+    <div class="head"><h2>Requests (Seerr / Overseerr / Jellyseerr)<small>The family can search for a movie or show and request it from the TV.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Requests on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: the Request tile is hidden.</p><div class="fields">
+      <p class="help">Seerr's web address, usually port 5055. The API key is in Seerr under Settings &rarr; General.</p>
+      <label for="s-url">Seerr address</label><input id="s-url" type="text" placeholder="http://192.168.1.58:5055">
+      <label for="s-key">API key</label><input id="s-key" type="password" autocomplete="off">
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <!-- PLEX -->
+  <div class="card" data-sec="plex">
+    <div class="head"><h2>Plex rows<small>Continue Watching and Recently Added on the home screen.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Plex on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: no Plex rows. The Plex app tile still works.</p><div class="fields">
+      <p class="help">Plex's address, usually port 32400. To find your token: open Plex in a browser, open any movie,
+        click &hellip; &rarr; Get Info &rarr; View XML, and copy the part after <code>X-Plex-Token=</code> in the address bar.</p>
+      <label for="p-url">Plex address</label><input id="p-url" type="text" placeholder="http://192.168.1.55:32400">
+      <label for="p-key">Plex token</label><input id="p-key" type="password" autocomplete="off">
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <!-- TUNARR -->
+  <div class="card" data-sec="tunarr">
+    <div class="head"><h2>Live TV (Tunarr)<small>Your own 24/7 channels with a TV guide.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Live TV on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: no Live TV row or guide.</p><div class="fields">
+      <p class="help">Tunarr's web address, usually port 8000.</p>
+      <label for="t-url">Tunarr address</label><input id="t-url" type="text" placeholder="http://192.168.1.58:8000">
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <!-- UPS -->
+  <div class="card" data-sec="ups">
+    <div class="head"><h2>Battery backup (NUT)<small>UPS charge on the home screen, and a pop-up when the power goes out.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="UPS on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: no UPS line and no power alerts.</p><div class="fields">
+      <p class="help">The computer running NUT (often a Raspberry Pi). Port 3493 unless you changed it. Leave the UPS name blank to use the first one found.</p>
+      <div class="grid2">
+        <div><label for="u-host">NUT address (no http://)</label><input id="u-host" type="text" placeholder="192.168.1.4"></div>
+        <div><label for="u-port">Port</label><input id="u-port" type="number" placeholder="3493"></div>
+      </div>
+      <label for="u-name">UPS name (optional)</label><input id="u-name" type="text">
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <!-- STATUS -->
+  <div class="card" data-sec="status">
+    <div class="head"><h2>Server status<small>Green and red chips on the home screen, and a pop-up when one goes down.</small></h2>
+      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Server status on"><span></span></label></div>
+    <div class="body"><p class="offnote">Off: no status chips or down alerts.</p><div class="fields">
+      <p class="help">Each server is checked every 30 seconds by connecting to its port (for example Proxmox 8006, a web page 80).
+        Two misses in a row counts as down.</p>
+      <div class="grid3"><label>Name</label><label>Address (no http://)</label><label>Port</label><span></span></div>
+      <div id="servers"></div>
+      <div class="buttons"><button class="small add">+ Add a server</button></div>
+      <div class="results"></div>
+      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
+    </div><div class="msg"></div></div>
+  </div>
+
+  <footer>Your streaming app tiles (Netflix, Disney+ and so on) are set in the <code>apps:</code> list in
+    <code>config/ramblebase.yaml</code>. Apps that aren't installed on a stick are hidden automatically.</footer>
+  </div>
+</div>
+<script src="/static/setup.js"></script>
+</body>
+</html>

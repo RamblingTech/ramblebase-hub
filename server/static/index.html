@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, user-scalable=no">
+<title>RambleBase</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- Background photos (home screen only) -->
+<div id="bg-a" class="bg-layer"></div>
+<div id="bg-b" class="bg-layer"></div>
+
+<!-- HOME -->
+<section id="home" class="view active">
+  <div id="banners" class="banners"></div>
+  <header class="top">
+    <div>
+      <div id="clock" class="clock">--:--</div>
+      <div id="date" class="date"></div>
+    </div>
+    <div id="weather" class="weather"></div>
+  </header>
+
+  <h2 class="row-title">Watch</h2>
+  <div id="apps" class="row"></div>
+
+  <h2 class="row-title hidden" id="continue-title">Continue Watching</h2>
+  <div id="continue" class="row hidden"></div>
+
+  <h2 class="row-title hidden" id="livetv-title">Live TV</h2>
+  <div id="livetv" class="row hidden"></div>
+
+  <h2 class="row-title hidden" id="recent-title">Recently Added</h2>
+  <div id="recent-plex" class="row hidden"></div>
+
+  <h2 class="row-title">Home</h2>
+  <div class="row">
+    <button class="tile f action" id="go-requests">
+      <span class="tile-icon">＋</span><span class="tile-label">Request a movie or show</span>
+    </button>
+    <button class="tile f action" id="go-cameras">
+      <span class="tile-icon">◉</span><span class="tile-label">Cameras</span>
+    </button>
+    <button class="tile f action dim" id="go-settings">
+      <span class="tile-icon">⚙</span><span class="tile-label">Fire TV settings</span>
+    </button>
+  </div>
+
+  <footer class="status-bar">
+    <div id="status" class="status"></div>
+    <div id="ups" class="ups"></div>
+  </footer>
+</section>
+
+<!-- REQUESTS -->
+<section id="requests" class="view">
+  <header class="top">
+    <h1>Request a movie or show</h1>
+  </header>
+  <form id="search-form" autocomplete="off">
+    <input id="search" class="f search" type="text" placeholder="Type a title, then press Go" enterkeyhint="search">
+  </form>
+  <div id="search-msg" class="msg"></div>
+  <div id="results" class="grid"></div>
+  <h2 class="row-title">Recent requests</h2>
+  <div id="recent" class="row"></div>
+</section>
+
+<!-- CONFIRM -->
+<div id="confirm" class="modal hidden">
+  <div class="modal-box">
+    <img id="confirm-poster" alt="">
+    <div>
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="modal-buttons">
+        <button class="f btn primary" id="confirm-yes">Request it</button>
+        <button class="f btn" id="confirm-no">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TV GUIDE -->
+<section id="guide" class="view">
+  <header class="top">
+    <h1>TV Guide</h1>
+    <div id="g-clock" class="date"></div>
+  </header>
+  <div class="g-head"><div class="g-chcol"></div><div id="g-times" class="g-times"></div></div>
+  <div id="g-body" class="g-body"></div>
+  <div id="g-detail" class="g-detail"></div>
+</section>
+
+<!-- LIVE TV PLAYER -->
+<section id="live" class="view">
+  <video id="tv" autoplay playsinline></video>
+  <div id="tv-info" class="tv-info hidden">
+    <div class="tv-ch"><span id="tv-num"></span> <span id="tv-name"></span></div>
+    <div id="tv-now" class="tv-now"></div>
+    <div id="tv-next" class="tv-next"></div>
+    <div class="tv-hint">▲▼ change channel · ◀ TV guide · OK show info · Back to home</div>
+  </div>
+  <div id="tv-msg" class="tv-msg hidden"></div>
+</section>
+
+<!-- STANDBY -->
+<section id="standby" class="view">
+  <div id="drift" class="drift">
+    <video id="camvideo" autoplay muted playsinline></video>
+    <div id="snapgrid" class="snapgrid hidden"></div>
+  </div>
+  <div id="sb-clock" class="sb-clock"></div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/static/vendor/hls.light.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+services:
+  # The dashboard + homelab API the Fire Stick talks to.
+  ramblebase:
+    build: ./server
+    container_name: ramblebase
+    restart: unless-stopped
+    ports:
+      - "8088:8000"
+    env_file: .env
+    volumes:
+      # Writable so the settings page (http://<server>:8088/setup) can save changes.
+      - ./config:/config
+      - ./apk:/apk:ro
+      # Drop photos in here for the home screen background (jpg/png/webp).
+      - ./backgrounds:/backgrounds:ro
+
+  # One-off job that builds the Fire Stick app. Run with:
+  #   docker compose --profile build run --rm apkbuilder
+  apkbuilder:
+    profiles: ["build"]
+    build:
+      context: ./android
+      dockerfile: Dockerfile.build
+    volumes:
+      - ./android:/src
+      - ./apk:/out
+      - gradle-cache:/root/.gradle
+      # Keeps the app's signing key between builds, so updates install over the top.
+      # Back this folder up: lose it and you'll have to uninstall/reinstall the app once.
+      - ./android-keys:/root/.android
+    command: >
+      sh -c "gradle --no-daemon assembleDebug &&
+             cp app/build/outputs/apk/debug/app-debug.apk /out/ramblebase.apk &&
+             echo 'APK ready: apk/ramblebase.apk'"
+
+  # One-off job that installs the built app on every stick listed in STICKS (in .env).
+  # Run with:  docker compose --profile build run --rm stickupdate
+  stickupdate:
+    profiles: ["build"]
+    build:
+      context: ./android
+      dockerfile: Dockerfile.build
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./apk:/out:ro
+      - ./scripts:/scripts:ro
+      - ./android-keys:/root/.android
+    command: ["sh", "/scripts/install-on-sticks.sh"]
+
+volumes:
+  gradle-cache:

@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.theramblingtech.ramblebase'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.theramblingtech.ramblebase'
+        minSdk 25
+        targetSdk 30
+        // Bump versionCode on every app change: sticks that already have this number are skipped by stickupdate.
+        versionCode 9
+        versionName '1.8'
+    }
+
+    buildTypes {
+        release { minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint { abortOnError false }
+}

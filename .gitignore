@@ -1,0 +1,18 @@
+.env
+apk/*.apk
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+__pycache__/
+android-keys/
+.deployed
+auto-update.log
+backgrounds/*
+!backgrounds/.gitkeep
+# Keys and tokens saved from the /setup page
+config/secrets.yaml
+config/.*.tmp
+
+# Your own settings (made from ramblebase.example.yaml on first start)
+config/ramblebase.yaml

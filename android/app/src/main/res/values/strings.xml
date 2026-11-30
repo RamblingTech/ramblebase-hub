@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RambleBase</string>
+    <string name="a11y_desc">Lets RambleBase take over the Home button and show your cameras when the TV is idle.</string>
+</resources>
