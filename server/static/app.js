@@ -511,22 +511,13 @@
   // Press it: an info pop-up with Play trailer and Watch.
   var trailerCache = {}, previewTimer = null, previewFor = null, infoItem = null, infoFrom = null;
 
-  function renderSuggested(id, items, show) {
-    var row = $('#' + id), title = $('#' + id + '-title');
-    var had = row.contains(document.activeElement);
-    row.innerHTML = '';
-    if (show) items.forEach(function (item) {
-      var b = plexTile(item, false, openInfo);
-      b.addEventListener('focus', function () { schedulePreview(item); });
-      b.addEventListener('mouseenter', function () { schedulePreview(item); });
-      b.addEventListener('blur', function () { if (previewFor === item) stopPreview(); });
-      b.addEventListener('mouseleave', function () { if (previewFor === item) stopPreview(); });
-      row.appendChild(b);
-    });
-    var has = show && items.length > 0;
-    row.classList.toggle('hidden', !has);
-    title.classList.toggle('hidden', !has);
-    if (had) focusFirst(row.querySelector('.f'));
+  function suggestedTile(item) {
+    var b = plexTile(item, false, openInfo);
+    b.addEventListener('focus', function () { schedulePreview(item); });
+    b.addEventListener('mouseenter', function () { schedulePreview(item); });
+    b.addEventListener('blur', function () { if (previewFor === item) stopPreview(); });
+    b.addEventListener('mouseleave', function () { if (previewFor === item) stopPreview(); });
+    return b;
   }
 
   function trailerFor(item) {
@@ -636,9 +627,8 @@
   }
   $('#trailer-close').addEventListener('click', closeTrailer);
 
-  var plexSig = '';
   function hidePlexRows() {
-    plexSig = '';
+    ['continue', 'recent-plex', 'plex-sug'].forEach(function (id) { delete rowSigs[id]; });
     ['continue', 'continue-title', 'recent-plex', 'recent-title', 'plex-sug', 'plex-sug-title'].forEach(function (id) {
       $('#' + id).classList.add('hidden');
     });
@@ -650,25 +640,39 @@
     getJSON('/api/plex/rows').then(function (r) {
       if (r && !r.enabled) { hidePlexRows(); return; }
       if (!r) return;
-      var sig = JSON.stringify([r.continue.map(function (i) { return i.uri + i.progress; }),
-                                r.recent.map(function (i) { return i.uri; }), (r.suggested || []).map(function (i) { return i.key; }),
-                                on('plex_continue'), on('plex_recent'), on('plex_suggested')]);
-      if (sig === plexSig) return;   // nothing changed: keep the remote's focus where it is
-      plexSig = sig;
-      renderSuggested('plex-sug', r.suggested || [], on('plex_suggested'));
-      [['continue', r.continue, true], ['recent-plex', r.recent, false]].forEach(function (x) {
-        var row = $('#' + x[0]);
-        var title = $('#' + (x[0] === 'continue' ? 'continue-title' : 'recent-title'));
-        var had = row.contains(document.activeElement);
-        row.innerHTML = '';
-        x[1].forEach(function (item) { row.appendChild(plexTile(item, x[2])); });
-        // Each TV picks Continue Watching and/or Recently Added (Home screen rows card).
-        var has = x[1].length > 0 && on(x[2] ? 'plex_continue' : 'plex_recent');
-        row.classList.toggle('hidden', !has);
-        title.classList.toggle('hidden', !has);
-        if (had) focusFirst(row.querySelector('.f'));
-      });
+      var key = function (i) { return i.key; };
+      updateRow('continue', r.continue, on('plex_continue'), function (i) { return i.key + ':' + i.progress; },
+                function (i) { return plexTile(i, true); }, 'continue-title');
+      updateRow('recent-plex', r.recent, on('plex_recent'), key, function (i) { return plexTile(i, false); }, 'recent-title');
+      updateRow('plex-sug', r.suggested || [], on('plex_suggested'), key, suggestedTile, 'plex-sug-title', true);
     }).catch(function () {});
+  }
+
+  /* One row, redrawn only if what's in it changed. The other rows, the page and the remote's place stay
+     put. If the remote is on a tile that's still there afterwards, it stays on it. A Suggested row
+     ("lazy") waits while you're on it, or while its pop-up or a trailer is open, and updates later. */
+  var rowSigs = {};
+  function updateRow(id, items, show, keyOf, makeTile, titleId, lazy) {
+    var row = $('#' + id), title = $('#' + titleId);
+    var sig = JSON.stringify([show, items.map(keyOf)]);
+    if (rowSigs[id] === sig) return;
+    var focusIn = row.contains(document.activeElement);
+    if (lazy && rowSigs[id] && (focusIn || previewFor || !$('#info').classList.contains('hidden')
+                                || !$('#trailer').classList.contains('hidden'))) return;
+    rowSigs[id] = sig;
+    var was = focusIn && document.activeElement._key, scroll = row.scrollLeft, again = null;
+    row.innerHTML = '';
+    if (show) items.forEach(function (item) {
+      var b = makeTile(item);
+      b._key = keyOf(item);
+      if (was && b._key === was) again = b;
+      row.appendChild(b);
+    });
+    var has = show && items.length > 0;
+    row.classList.toggle('hidden', !has);
+    title.classList.toggle('hidden', !has);
+    row.scrollLeft = scroll;
+    if (focusIn) focusFirst(again || row.querySelector('.f'));
   }
 
   /* ---------------- Homelab screen (Heimdall-style tiles) ---------------- */
@@ -844,9 +848,8 @@
     else toast('Would open Jellyfin for ' + item.title);
   }
 
-  var jfSig = '';
   function hideJellyfinRows() {
-    jfSig = '';
+    ['jf-continue', 'jf-recent', 'jf-sug'].forEach(function (id) { delete rowSigs[id]; });
     ['jf-continue', 'jf-continue-title', 'jf-recent', 'jf-recent-title', 'jf-sug', 'jf-sug-title'].forEach(function (id) {
       $('#' + id).classList.add('hidden');
     });
@@ -858,22 +861,12 @@
     getJSON('/api/jellyfin/rows').then(function (r) {
       if (r && !r.enabled) { hideJellyfinRows(); return; }
       if (!r) return;
-      var sig = JSON.stringify([r.continue.map(function (i) { return i.id + i.progress; }),
-                                r.recent.map(function (i) { return i.id; }), (r.suggested || []).map(function (i) { return i.id; }),
-                                on('jf_continue'), on('jf_recent'), on('jf_suggested')]);
-      if (sig === jfSig) return;   // nothing changed: keep the remote's focus where it is
-      jfSig = sig;
-      renderSuggested('jf-sug', r.suggested || [], on('jf_suggested'));
-      [['jf-continue', r.continue, true], ['jf-recent', r.recent, false]].forEach(function (x) {
-        var row = $('#' + x[0]), title = $('#' + x[0] + '-title');
-        var had = row.contains(document.activeElement);
-        row.innerHTML = '';
-        x[1].forEach(function (item) { row.appendChild(plexTile(item, x[2], openJellyfin)); });
-        var has = x[1].length > 0 && on(x[2] ? 'jf_continue' : 'jf_recent');
-        row.classList.toggle('hidden', !has);
-        title.classList.toggle('hidden', !has);
-        if (had) focusFirst(row.querySelector('.f'));
-      });
+      var key = function (i) { return i.id; };
+      updateRow('jf-continue', r.continue, on('jf_continue'), function (i) { return i.id + ':' + i.progress; },
+                function (i) { return plexTile(i, true, openJellyfin); }, 'jf-continue-title');
+      updateRow('jf-recent', r.recent, on('jf_recent'), key, function (i) { return plexTile(i, false, openJellyfin); },
+                'jf-recent-title');
+      updateRow('jf-sug', r.suggested || [], on('jf_suggested'), key, suggestedTile, 'jf-sug-title', true);
     }).catch(function () {});
   }
 
