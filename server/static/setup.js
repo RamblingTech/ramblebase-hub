@@ -77,6 +77,8 @@
     view = v;
     $('#g-idle').value = v.general.idle_minutes;
     $('#g-drift').value = v.general.drift_seconds;
+    $('#g-qon').checked = v.general.quiet_enabled;
+    $('#g-qtimes').hidden = !v.general.quiet_enabled;
     $('#g-qs').value = v.general.quiet_start;
     $('#g-qe').value = v.general.quiet_end;
 
@@ -126,7 +128,7 @@
     var enabled = on ? on.checked : true;
     switch (sec) {
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,
-                               quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
+                               quiet_enabled: $('#g-qon').checked, quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
       case 'location': return { enabled: enabled, name: $('#l-name').value, lat: $('#l-lat').value, lon: $('#l-lon').value };
       case 'frigate': return { enabled: enabled, url: $('#f-url').value, standby_stream: $('#f-stream').value,
                                cameras: $('#f-cams').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
@@ -197,6 +199,9 @@
     if (s) s.addEventListener('click', function () { save(sec); });
     if (t) t.addEventListener('click', function () { test(sec); });
   });
+
+  // Quiet hours switch: show or hide the start/end times as you tick it.
+  $('#g-qon').addEventListener('change', function () { $('#g-qtimes').hidden = !$('#g-qon').checked; });
 
   $('.add', card('status')).addEventListener('click', function () { serverRow({}); });
 

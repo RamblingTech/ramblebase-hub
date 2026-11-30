@@ -12,7 +12,9 @@
 idle_minutes: 10
 
 # During these hours standby goes black and the stick is allowed to sleep. 24-hour time.
+# enabled: false = standby stays on all night.
 quiet_hours:
+  enabled: true
   start: "23:00"
   end: "06:00"
 

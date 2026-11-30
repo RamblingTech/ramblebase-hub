@@ -202,6 +202,9 @@ def save(changes: dict):
             for k, v in vals.items():
                 if k == "quiet_hours":
                     q = _get_section(doc, "quiet_hours")
+                    if "enabled" not in q:
+                        q.insert(0, "enabled", True)
+                    _set(q, "enabled", bool(v.get("enabled", True)))
                     _set(q, "start", v.get("start", "23:00"))
                     _set(q, "end", v.get("end", "06:00"))
                 else:

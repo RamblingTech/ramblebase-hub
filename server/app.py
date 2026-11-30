@@ -799,6 +799,7 @@ def _setup_view() -> dict:
         "pin_required": bool(SETUP_PIN),
         "ready": features(c),
         "general": {"idle_minutes": c.get("idle_minutes", 10), "drift_seconds": c.get("drift_seconds", 120),
+                    "quiet_enabled": q.get("enabled", True) is not False,
                     "quiet_start": q.get("start", "23:00"), "quiet_end": q.get("end", "06:00")},
         "location": {"enabled": switched_on(c, "location"), "name": loc.get("name", ""),
                      "lat": loc.get("lat", ""), "lon": loc.get("lon", "")},
@@ -834,7 +835,8 @@ async def api_setup_save(request: Request):
         ch["general"] = {
             "idle_minutes": _int(g.get("idle_minutes", 10), "Idle minutes", 1, 240),
             "drift_seconds": _int(g.get("drift_seconds", 120), "Drift seconds", 10, 3600),
-            "quiet_hours": {"start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
+            "quiet_hours": {"enabled": bool(g.get("quiet_enabled", True)),
+                            "start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
                             "end": _hhmm(g.get("quiet_end"), "Quiet hours end")},
         }
     if "location" in b:

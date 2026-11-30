@@ -535,7 +535,7 @@
   function hm(s) { var p = String(s).split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
   function inQuiet() {
     var q = cfg.quiet_hours || {};
-    if (!q.start || !q.end) return false;
+    if (q.enabled === false || !q.start || !q.end) return false;   // switched off on the settings page
     var d = new Date(), now = d.getHours() * 60 + d.getMinutes();
     var s = hm(q.start), e = hm(q.end);
     return s < e ? (now >= s && now < e) : (now >= s || now < e);

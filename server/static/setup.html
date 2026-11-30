@@ -8,6 +8,7 @@
   :root { --bg:#0b1410; --card:#13221b; --line:#24382e; --green:#2fbf71; --blue:#2d8cf0;
           --text:#eef5f1; --muted:#8fa89b; --bad:#e5484d; --warn:#e0a526; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 "Segoe UI", Roboto, Arial, sans-serif; }
   .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
   h1 { margin: 0 0 4px; font-size: 30px; }
@@ -81,7 +82,10 @@
       <div class="grid2">
         <div><label for="g-idle">Minutes with no remote presses before standby</label><input id="g-idle" type="number" min="1" max="240"></div>
         <div><label for="g-drift">Seconds between burn-in shifts</label><input id="g-drift" type="number" min="10" max="3600"></div>
-        <div><label for="g-qs">Quiet hours start (screen goes dark)</label><input id="g-qs" type="time"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="g-qon"> Quiet hours: the screen goes dark at night and the stick is allowed to sleep</label>
+      <div class="grid2" id="g-qtimes">
+        <div><label for="g-qs">Quiet hours start</label><input id="g-qs" type="time"></div>
         <div><label for="g-qe">Quiet hours end</label><input id="g-qe" type="time"></div>
       </div>
       <div class="buttons"><button class="primary save">Save</button></div>
