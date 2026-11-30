@@ -1,6 +1,7 @@
 # RambleBase
 
-A Fire TV home screen that's actually yours, served from your own homelab.
+One dashboard for your homelab, served from your own server. Open it in any browser on your desktop as a
+Heimdall-style start page with live stats, and use the same dashboard as your Fire TV's home screen.
 
 - **Your apps only.** One clean row, no ads, no Amazon rows. Your sticks report what's installed, and you
   pick and order the row on the settings page. Open the home screen in a computer's browser and the
