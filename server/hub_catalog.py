@@ -36,12 +36,13 @@ class App:
 SSL_FIELD = Field("verify_ssl", "Check the security certificate (leave off for the built-in self-signed one)", "checkbox")
 
 PROXMOX_FIELDS = [
-    Field("token_id", "API token ID", placeholder="root@pam!ramblebase",
-          help="Datacenter > Permissions > API Tokens > Add. User root@pam, Token ID ramblebase. "
-               "Copy the Token ID it shows (looks like root@pam!ramblebase)."),
+    Field("token_id", "API token ID", placeholder="ramblebase@pve!dashboard",
+          help="Best: a read-only user just for this. In the Proxmox Shell run: "
+               "pveum user add ramblebase@pve && pveum acl modify / --users ramblebase@pve --roles PVEAuditor "
+               "&& pveum user token add ramblebase@pve dashboard --privsep 0. "
+               "The token ID is then ramblebase@pve!dashboard."),
     Field("secret", "API token secret", "password",
-          help="Shown once when you create the token. Then: Datacenter > Permissions > Add > "
-               "API Token Permission, Path /, your token, Role PVEAuditor (read-only)."),
+          help="The 'value' shown once when the token is made."),
     SSL_FIELD,
 ]
 

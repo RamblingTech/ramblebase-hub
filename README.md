@@ -165,13 +165,19 @@ press **Test**, then **Save**. Apps with live stats ask for what they need (an A
 password) and say where to find it. On the TV, open the **Homelab** tile. In a PC browser, clicking a tile opens
 that app, like Heimdall.
 
-**Proxmox (live stats), read-only token:**
+**Proxmox (live stats): a read-only user, not root.** In the Proxmox web page, click a node → **Shell**:
 
-1. *Datacenter → Permissions → API Tokens → Add*: User `root@pam`, Token ID `ramblebase`. Copy the
-   **Token ID** (`root@pam!ramblebase`) and the **Secret** (shown only once).
-2. *Datacenter → Permissions → Add → API Token Permission*: Path `/`, your token, Role **PVEAuditor**.
-   That role can look but never change anything.
-3. Address: `https://PROXMOX-IP:8006`
+```
+pveum user add ramblebase@pve --comment "RambleBase read-only" && pveum acl modify / --users ramblebase@pve --roles PVEAuditor && pveum user token add ramblebase@pve dashboard --privsep 0
+```
+
+That makes a user that can look but never change anything (role **PVEAuditor**), and a token for it.
+Copy the `value` it prints (shown only once). In RambleBase use token ID `ramblebase@pve!dashboard`,
+that value as the secret, and the address `https://PROXMOX-IP:8006`.
+
+Why not a token under root? A root token is only read-only if *Privilege Separation* stays ticked and the
+role is added separately. One wrong tick gives it full control. A read-only user can't be made more
+powerful by a token setting.
 
 **TrueNAS (live stats):** your user icon (top right) → *My API Keys* → *Add*. Use an `https://` address:
 TrueNAS switches off any API key that's used over plain http. Works with TrueNAS 25.04 and newer
