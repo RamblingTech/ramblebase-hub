@@ -901,6 +901,42 @@ def _why(e: Exception, what: str, url: str) -> str:
     return f"Couldn't reach {what}: {type(e).__name__}"
 
 
+US_STATES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
+    "CT": "Connecticut", "DE": "Delaware", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho",
+    "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+    "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+    "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina",
+    "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania",
+    "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas",
+    "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia",
+    "WI": "Wisconsin", "WY": "Wyoming", "DC": "District of Columbia",
+}
+
+
+async def _find_town(q: str) -> list:
+    """Look up a town for the weather. The lookup service only understands a bare town name, so
+    "Smyrna TN", "Smyrna, TN" and "Smyrna Tennessee" are split into the town and a hint
+    (state or country) that's used to put the right Smyrna first."""
+    words = q.replace(",", " ").split()
+    for cut in range(len(words), 0, -1):          # try "Smyrna TN", then "Smyrna"
+        name, hint = " ".join(words[:cut]), " ".join(words[cut:])
+        r = await _try_get("https://geocoding-api.open-meteo.com/v1/search",
+                           params={"name": name, "count": 10, "language": "en"})
+        found = r.json().get("results") or []
+        if not found:
+            continue
+        hint_full = US_STATES.get(hint.upper(), hint).lower()
+        if hint_full:
+            matches = [p for p in found if hint_full in f"{p.get('admin1', '')} {p.get('country', '')} "
+                                                       f"{p.get('country_code', '')}".lower()]
+            found = matches or found
+        return [{"name": p.get("name", ""), "area": ", ".join(x for x in (p.get("admin1"), p.get("country")) if x),
+                 "lat": round(p["latitude"], 2), "lon": round(p["longitude"], 2)} for p in found[:5]]
+    return []
+
+
 @app.post("/api/setup/test/{name}")
 async def api_setup_test(name: str, request: Request):
     """Try the settings typed on the page (before saving). Returns {ok, message, ...}."""
@@ -964,13 +1000,9 @@ async def api_setup_test(name: str, request: Request):
             q = str(b.get("name", "")).strip()
             if not q:
                 return {"ok": False, "message": "Type a town or city first."}
-            r = await _try_get("https://geocoding-api.open-meteo.com/v1/search",
-                               params={"name": q, "count": 5, "language": "en"})
-            places = [{"name": p.get("name", ""), "area": ", ".join(x for x in (p.get("admin1"), p.get("country")) if x),
-                       "lat": round(p["latitude"], 2), "lon": round(p["longitude"], 2)}
-                      for p in r.json().get("results") or []]
+            places = await _find_town(q)
             if not places:
-                return {"ok": False, "message": f"Couldn't find {q}. Try the nearest bigger town."}
+                return {"ok": False, "message": f"Couldn't find {q}. Check the spelling, or try the nearest bigger town."}
             return {"ok": True, "places": places, "message": "Pick your town below."}
     except HTTPException:
         raise
