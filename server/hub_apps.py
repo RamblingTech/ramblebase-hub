@@ -406,8 +406,8 @@ async def fetch_frigate(item, sec=None):
             # The login port (8971): log in, Frigate hands back a cookie, then try again.
             user, pw = item.get("username") or "", _s(item, sec, "password")
             if not user or not pw:
-                raise PermissionError("This is Frigate's login port. Use port 5000 (no login), "
-                                      "or fill in a Frigate username and password.")
+                raise PermissionError("That's Frigate's login port (8971). Use http://FRIGATE-IP:5000 instead: "
+                                      "same numbers, no password needed.")
             login = await c.post("/api/login", json={"user": user, "password": pw})
             if login.status_code not in (200, 204):
                 raise PermissionError("Frigate answered, but rejected the username or password.")

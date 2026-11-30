@@ -233,12 +233,13 @@ LIVE = {
                              placeholder="sensor.living_room_temperature, lock.front_door",
                              help="Their names and values appear on the tile. Leave blank for a count of everything.")],
                       "Up to 4 of your sensors, switches or locks, or a count of everything."),
-    "frigate": ([Field("username", "Username (only for the login port 8971)"),
-                 Field("password", "Password (only for the login port 8971)", "password",
-                       help="Port 5000 (http://FRIGATE-IP:5000) needs no login, so leave these blank. "
-                            "Use them only if you connect to 8971."),
+    "frigate": ([Field("username", "Username (only if you use the login port 8971)"),
+                 Field("password", "Password (only if you use the login port 8971)", "password",
+                       help="Leave both blank and use port 5000."),
                  SSL_FIELD],
-                "Cameras streaming, detector speed, and uptime."),
+                "Use http://FRIGATE-IP:5000. It gives the same numbers as the login port 8971, needs no "
+                "password, and RambleBase's Cameras card uses 5000 anyway. Keep 5000 inside your home "
+                "network (never forward it to the internet). Shows cameras streaming, detector speed and uptime."),
     "unifi": ([KEY("API key", "In UniFi Network, click the plug icon (Integrations) in the narrow icon bar on the far left, "
                               "or open https://YOUR-CONSOLE-IP/network/default/integrations. Then Create New API Key. "
                               "Older versions: Settings > Control Plane > Integrations. Log in as the owner or a super "
