@@ -545,16 +545,7 @@
       f.src = 'https://www.youtube-nocookie.com/embed/' + t.id + '?autoplay=1&controls=' + (preview ? 0 : 1) +
         '&mute=1&loop=1&playlist=' + t.id + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3' +
         '&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
-      if (vol > 0) f.addEventListener('load', function () {
-        [600, 1500, 3000].forEach(function (ms) {
-          setTimeout(function () {
-            if (!f.contentWindow) return;
-            [['unMute', []], ['setVolume', [vol]], ['playVideo', []]].forEach(function (c) {
-              f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: c[0], args: c[1] }), '*');
-            });
-          }, ms);
-        });
-      });
+      if (vol > 0) f.addEventListener('load', function () { setSound(f, vol); });
       return f;
     }
     var v = el('video');
@@ -564,6 +555,34 @@
     var p = v.play && v.play();
     if (p && p.catch) p.catch(function () { v.muted = true; v.play(); });   // browser wants a click first: play quietly
     return v;
+  }
+
+  // Turn a playing trailer's sound up to vol (0-100).
+  function setSound(player, vol) {
+    if (player.tagName === 'VIDEO') { player.muted = false; player.volume = vol / 100; return; }
+    [0, 600, 1500, 3000].forEach(function (ms) {
+      setTimeout(function () {
+        if (!player.contentWindow) return;
+        [['unMute', []], ['setVolume', [vol]], ['playVideo', []]].forEach(function (c) {
+          player.contentWindow.postMessage(JSON.stringify({ event: 'command', func: c[0], args: c[1] }), '*');
+        });
+      }, ms);
+    });
+  }
+  function wantedVolume() { return Math.max(0, Math.min(100, +(cfg && cfg.preview_volume) || 0)); }
+  // In a browser the preview starts muted until the page has been clicked: the first click (or key)
+  // while one is playing turns its sound on, and later previews have sound straight away.
+  function soundAfterClick() {
+    var player = $('#preview video, #preview iframe');
+    if (!player || !wantedVolume() || player._sound) return;
+    player._sound = true;
+    setSound(player, wantedVolume());
+    var hint = $('#preview .pv-hint');
+    if (hint) hint.remove();
+  }
+  if (!N) {
+    document.addEventListener('pointerdown', soundAfterClick);
+    document.addEventListener('keydown', soundAfterClick);
   }
 
   function schedulePreview(item) {
@@ -579,8 +598,13 @@
         stopPreview();
         previewFor = item;
         var box = $('#preview');
-        box.appendChild(playerFor(t, true));
-        box.appendChild(el('div', 'pv-name', item.title + (item.year ? '  ·  ' + item.year : '')));
+        var player = playerFor(t, true);
+        box.appendChild(player);
+        var name = el('div', 'pv-name', item.title + (item.year ? '  ·  ' + item.year : ''));
+        if (!N && wantedVolume() && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+          name.appendChild(el('span', 'pv-hint', '🔇 Click the page once for sound'));
+        } else if (wantedVolume()) player._sound = true;
+        box.appendChild(name);
         box.classList.remove('hidden');
         setTimeout(function () { box.classList.add('on'); }, 50);
       });
