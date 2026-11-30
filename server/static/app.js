@@ -165,6 +165,14 @@
         img.src = icon;
         img.alt = a.name;
         b.appendChild(img);
+      } else if (a.icon) {
+        // In a computer's browser: the banner a stick sent, or the app's logo, with its name under it.
+        var pic = el('img');
+        pic.alt = '';
+        if (a.icon_kind === 'logo') { b.classList.add('logo-tile'); b.appendChild(pic); b.appendChild(el('span', 'tile-label', a.name)); }
+        else b.appendChild(pic);
+        pic.onerror = function () { b.classList.remove('logo-tile'); b.innerHTML = ''; b.appendChild(el('span', 'tile-label', a.name)); };
+        pic.src = a.icon;
       } else {
         b.appendChild(el('span', 'tile-label', a.name));
       }
@@ -1009,6 +1017,22 @@
                                   body: JSON.stringify({ apps: JSON.parse(N.listApps()) }) }).catch(function () {});
     } catch (e) { return Promise.resolve(); }
   }
+  // On a stick: send the server the Fire TV banners of the Watch row apps it doesn't have yet,
+  // so a computer's browser can show the same pictures.
+  function uploadIcons() {
+    if (!N || !N.getIcon || !cfg) return;
+    var icons = {}, n = 0;
+    (cfg.apps || []).forEach(function (a) {
+      if (a.icon_from_stick || n >= 20) return;
+      var d = '';
+      try { d = N.getIcon(a.package); } catch (e) {}
+      if (d) { icons[a.package] = d; n++; }
+    });
+    if (!n) return;
+    fetch('/api/sticks/icons', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                 body: JSON.stringify({ icons: icons }) }).catch(function () {});
+  }
+
   // Called by the stick app when you come back to RambleBase from another app (e.g. after installing
   // something from the Appstore): report the apps, then reload settings so a new tile shows straight away.
   window.rbResume = function () {
@@ -1024,7 +1048,7 @@
       // Screen edges: older TVs zoom in and cut off the edges (overscan). Shrink the whole page to fit.
       var edge = Math.max(0, Math.min(10, +c.screen_edges || 0));
       document.body.style.transform = edge ? 'scale(' + (1 - edge / 50) + ')' : '';
-      if (appsChanged) renderApps();
+      if (appsChanged) { renderApps(); uploadIcons(); }
       applyFeatures();
     });
   }

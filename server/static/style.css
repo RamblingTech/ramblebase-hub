@@ -51,6 +51,8 @@ button { font: inherit; color: inherit; }
   transition: transform .12s, box-shadow .12s; overflow: hidden; padding: 0;
 }
 .tile img { width: 100%; height: 100%; object-fit: cover; }
+.tile.logo-tile img { width: 76px; height: 76px; object-fit: contain; }   /* a logo (computer's browser) */
+.tile.logo-tile .tile-label { font-size: 22px; }
 .tile-label { font-size: 26px; }
 .tile-icon { font-size: 54px; color: var(--accent); }
 .get-apps { flex-direction: column; gap: 4px; background: var(--panel); }

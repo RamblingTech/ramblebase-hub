@@ -61,3 +61,37 @@ def web_for(app: dict, plex_url: str = "", jellyfin_url: str = "") -> str:
         elif word in name:
             return url
     return ""
+
+
+# Logos for the Watch row in a computer's browser (the stick uses each app's own Fire TV banner).
+# Names in the dashboard-icons collection, which /api/icon/<name>.png downloads and keeps.
+ICON_BY_PACKAGE = {
+    "com.netflix.ninja": "netflix", "com.disney.disneyplus": "disney-plus", "com.hulu.plus": "hulu",
+    "com.hbo.hbonow": "max", "com.cbs.ott": "paramount-plus", "com.amazon.firebat": "prime-video",
+    "com.amazon.firetv.youtube": "youtube", "com.google.android.youtube.tv": "youtube",
+    "com.google.android.youtube.tvunplugged": "youtube-tv", "com.peacocktv.peacockandroid": "peacock",
+    "tv.pluto.android": "pluto-tv", "com.apple.atve.amazon.appletv": "apple-tv-plus",
+    "com.spotify.tv.android": "spotify", "tv.twitch.android.app": "twitch",
+    "com.crunchyroll.crunchyroid": "crunchyroll", "com.plexapp.android": "plex-alt",
+    "org.jellyfin.androidtv": "jellyfin", "tv.emby.embyatv": "emby", "org.xbmc.kodi": "kodi",
+    "com.stremio.one": "stremio",
+}
+ICON_BY_NAME = [("netflix", "netflix"), ("disney", "disney-plus"), ("hulu", "hulu"), ("paramount", "paramount-plus"),
+                ("prime video", "prime-video"), ("youtube tv", "youtube-tv"), ("youtube", "youtube"),
+                ("peacock", "peacock"), ("pluto", "pluto-tv"), ("apple tv", "apple-tv-plus"),
+                ("spotify", "spotify"), ("twitch", "twitch"), ("crunchyroll", "crunchyroll"), ("plex", "plex-alt"),
+                ("jellyfin", "jellyfin"), ("emby", "emby"), ("kodi", "kodi"), ("stremio", "stremio")]
+
+
+def logo_for(app: dict) -> str:
+    """A dashboard-icons name for this app, or "" if we don't know one."""
+    pkg = str(app.get("package") or "")
+    if pkg in ICON_BY_PACKAGE:
+        return ICON_BY_PACKAGE[pkg]
+    name = str(app.get("name") or "").lower()
+    if name.strip() in ("max", "hbo max"):
+        return "max"
+    for word, icon in ICON_BY_NAME:
+        if word in name:
+            return icon
+    return ""

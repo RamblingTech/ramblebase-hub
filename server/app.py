@@ -1,5 +1,7 @@
 """RambleBase server: serves the Fire TV dashboard and talks to the homelab for it."""
 import asyncio
+import base64
+import binascii
 import collections
 import os
 import re
@@ -89,10 +91,21 @@ async def api_config(request: Request, stick: str = "", name: str = ""):
         "standby_stream": fr.get("standby_stream", "birdseye"),
         "cameras": fr.get("cameras", []),
         # Each app tile also gets its website, for when the page is opened on a computer.
-        "apps": [{**a, "web": app_links.web_for(a, plex_url(c), settings.jellyfin_url(c))}
-                 for a in tv["apps"]],
+        "apps": [_app_tile(a, c) for a in tv["apps"]],
         "seerr_enabled": on["requests"],
     }
+
+
+def _app_tile(a: dict, c: dict) -> dict:
+    """One Watch row tile: its website and its picture for a computer's browser."""
+    pkg = str(a.get("package") or "")
+    from_stick = PKG_RE.match(pkg) is not None and (ICON_DIR / f"app-{pkg}.png").exists()
+    logo = app_links.logo_for(a)
+    return {**a, "web": app_links.web_for(a, plex_url(c), settings.jellyfin_url(c)),
+            # The app's own Fire TV banner (sent by a stick) beats a logo from dashboard-icons.
+            "icon": f"/api/appicon/{pkg}.png" if from_stick else (f"/api/icon/{logo}.png" if logo else ""),
+            "icon_kind": "banner" if from_stick else "logo",
+            "icon_from_stick": from_stick}
 
 
 # ---------- server up/down ----------
@@ -1176,6 +1189,38 @@ async def api_setup_apps_save(request: Request):
     except OSError as e:
         raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
     return {"ok": True}
+
+
+@app.post("/api/sticks/icons")
+async def api_stick_icons(request: Request):
+    """Sent by a stick: the Fire TV banners of the apps on its Watch row, so a computer's browser
+    can show the same pictures. Saved as config/icons/app-<package>.png."""
+    b = await request.json()
+    saved = 0
+    for pkg, url in list((b.get("icons") or {}).items())[:40]:
+        if not PKG_RE.match(str(pkg)) or not isinstance(url, str) or not url.startswith("data:image/png;base64,"):
+            continue
+        try:
+            data = base64.b64decode(url.split(",", 1)[1], validate=True)
+        except (ValueError, binascii.Error):
+            continue
+        if len(data) > 400_000 or data[:4] != b"\x89PNG":
+            continue
+        try:
+            ICON_DIR.mkdir(exist_ok=True)
+            (ICON_DIR / f"app-{pkg}.png").write_bytes(data)
+            saved += 1
+        except OSError:
+            pass
+    return {"ok": True, "saved": saved}
+
+
+@app.get("/api/appicon/{pkg}.png")
+async def api_app_icon(pkg: str):
+    path = ICON_DIR / f"app-{pkg}.png"
+    if not PKG_RE.match(pkg) or not path.exists():
+        raise HTTPException(404, "No icon")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
 
 @app.delete("/api/setup/tvs/{tv_id}")
