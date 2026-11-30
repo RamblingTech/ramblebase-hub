@@ -156,6 +156,7 @@ def effective(c: dict, stick: str = "") -> dict:
         return {"id": "", "name": "Computer / main", "apps": [a for a in c.get("apps") or [] if isinstance(a, dict)],
                 "rows": _rows(c.get("home_rows"), True), "order": clean_order(c.get("home_order")),
                 "screen_edges": c.get("screen_edges", 0), "standby": True,
+                "preview_volume": _vol(c.get("preview_volume")),
                 "idle_minutes": c.get("idle_minutes", 10), "quiet_hours": main_quiet,
                 "theme": settings.theme(c), "theme_custom": True}
     rows = tv.get("rows")
@@ -165,9 +166,18 @@ def effective(c: dict, stick: str = "") -> dict:
             "apps": [a for a in tv.get("apps") or [] if isinstance(a, dict)],
             "rows": _rows(rows, False), "order": clean_order(tv.get("order")),
             "screen_edges": tv.get("screen_edges", 0), "standby": tv.get("standby", True) is not False,
+            "preview_volume": _vol(tv.get("preview_volume")),
             "idle_minutes": tv.get("idle_minutes", 10), "quiet_hours": _quiet(tv.get("quiet_hours"), main_quiet),
             "theme": {"accent": t["accent"], "background": t["background"]} if custom else settings.theme(c),
             "theme_custom": custom}
+
+
+def _vol(v) -> int:
+    """Trailer preview volume, 0 (muted) to 100."""
+    try:
+        return max(0, min(100, int(v)))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _rows(saved, missing_on: bool) -> dict:

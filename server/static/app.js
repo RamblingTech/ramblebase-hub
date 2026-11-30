@@ -529,17 +529,35 @@
     }
     return trailerCache[k];
   }
-  function playerFor(t, muted) {
+  // preview = the quiet one behind the home screen, at this TV's preview volume (0 = muted).
+  // Otherwise the full-screen trailer, at full volume with controls.
+  function playerFor(t, preview) {
+    var vol = preview ? Math.max(0, Math.min(100, +(cfg && cfg.preview_volume) || 0)) : 100;
     if (t.kind === 'youtube') {
       var f = el('iframe');
       f.allow = 'autoplay; encrypted-media; fullscreen';
-      f.src = 'https://www.youtube-nocookie.com/embed/' + t.id + '?autoplay=1&controls=' + (muted ? 0 : 1) +
-        '&mute=' + (muted ? 1 : 0) + '&loop=1&playlist=' + t.id + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3';
+      // Starts muted (so it's always allowed to start), then YouTube's player is told the volume.
+      f.src = 'https://www.youtube-nocookie.com/embed/' + t.id + '?autoplay=1&controls=' + (preview ? 0 : 1) +
+        '&mute=1&loop=1&playlist=' + t.id + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3' +
+        '&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+      if (vol > 0) f.addEventListener('load', function () {
+        [600, 1500, 3000].forEach(function (ms) {
+          setTimeout(function () {
+            if (!f.contentWindow) return;
+            [['unMute', []], ['setVolume', [vol]], ['playVideo', []]].forEach(function (c) {
+              f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: c[0], args: c[1] }), '*');
+            });
+          }, ms);
+        });
+      });
       return f;
     }
     var v = el('video');
-    v.src = t.url; v.autoplay = true; v.muted = !!muted; v.playsInline = true; v.loop = !!muted;
-    if (!muted) v.controls = true;
+    v.src = t.url; v.autoplay = true; v.playsInline = true; v.loop = !!preview;
+    v.muted = vol === 0; v.volume = vol / 100;
+    if (!preview) v.controls = true;
+    var p = v.play && v.play();
+    if (p && p.catch) p.catch(function () { v.muted = true; v.play(); });   // browser wants a click first: play quietly
     return v;
   }
 

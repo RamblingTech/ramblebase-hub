@@ -93,6 +93,8 @@
       $('#g-drift').value = v.general.drift_seconds;
       $('#g-edges').value = v.general.screen_edges || 0;
       edgesLabel();
+      $('#g-pvol').value = v.general.preview_volume || 0;
+      pvolLabel();
       $('#g-qon').checked = v.general.quiet_enabled;
       $('#g-qtimes').hidden = !v.general.quiet_enabled;
       $('#g-qs').value = v.general.quiet_start;
@@ -326,6 +328,7 @@
         return r;
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,
                                screen_edges: $('#g-edges').value, standby: $('#g-sb').checked,
+                               preview_volume: $('#g-pvol').value,
                                quiet_enabled: $('#g-qon').checked, quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
       case 'tmdb': return { new_key: $('#tm-key').value };
       case 'location': return { enabled: enabled, name: $('#l-name').value, lat: $('#l-lat').value, lon: $('#l-lon').value };
@@ -381,6 +384,8 @@
   // Quiet hours switch: show or hide the start/end times as you tick it.
   function edgesLabel() { var n = +$('#g-edges').value; $('#g-edges-v').textContent = n ? n + '% smaller' : 'Full size'; }
   $('#g-edges').addEventListener('input', edgesLabel);
+  function pvolLabel() { var n = +$('#g-pvol').value; $('#g-pvol-v').textContent = n ? n + '%' : 'Muted'; }
+  $('#g-pvol').addEventListener('input', pvolLabel);
   $('#g-qon').addEventListener('change', function () { $('#g-qtimes').hidden = !$('#g-qon').checked; });
 
 

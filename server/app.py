@@ -87,6 +87,7 @@ async def api_config(request: Request, stick: str = "", name: str = ""):
         "idle_minutes": tv["idle_minutes"] if tv["standby"] else 0,
         "standby": tv["standby"],
         "screen_edges": tv["screen_edges"],
+        "preview_volume": tv["preview_volume"],     # Suggested row's trailer preview, 0 = muted
         "order": tv["order"],
         "hidden_sections": tvs.hidden_sections(tv),   # groups switched off for this TV
         "quiet_hours": tv["quiet_hours"],
@@ -1749,6 +1750,7 @@ def _setup_view(tid: str = "") -> dict:
         "main_theme": settings.theme(c),
         "general": {"idle_minutes": tv["idle_minutes"], "drift_seconds": c.get("drift_seconds", 120),
                     "screen_edges": tv["screen_edges"], "standby": tv["standby"],
+                    "preview_volume": tv["preview_volume"],
                     "quiet_enabled": tv["quiet_hours"]["enabled"],
                     "quiet_start": tv["quiet_hours"]["start"], "quiet_end": tv["quiet_hours"]["end"]},
         "tmdb": {"key": settings.secret_source("tmdb")},
@@ -1794,6 +1796,7 @@ async def _save_tv_settings(tid: str, b: dict):
     if "general" in b:
         g = b["general"]
         vals.update({"screen_edges": _int(g.get("screen_edges", 0), "Screen edges", 0, 10),
+                     "preview_volume": _int(g.get("preview_volume", 0), "Preview volume", 0, 100),
                      "standby": bool(g.get("standby", True)),
                      "idle_minutes": _int(g.get("idle_minutes", 10), "Idle minutes", 1, 240),
                      "quiet_hours": {"enabled": bool(g.get("quiet_enabled", True)),
@@ -1842,6 +1845,7 @@ async def api_setup_save(request: Request):
             "idle_minutes": _int(g.get("idle_minutes", 10), "Idle minutes", 1, 240),
             "drift_seconds": _int(g.get("drift_seconds", 120), "Drift seconds", 10, 3600),
             "screen_edges": _int(g.get("screen_edges", 0), "Screen edges", 0, 10),
+            "preview_volume": _int(g.get("preview_volume", 0), "Preview volume", 0, 100),
             "quiet_hours": {"enabled": bool(g.get("quiet_enabled", True)),
                             "start": _hhmm(g.get("quiet_start"), "Quiet hours start"),
                             "end": _hhmm(g.get("quiet_end"), "Quiet hours end")},
