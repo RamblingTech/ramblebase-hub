@@ -20,7 +20,14 @@
       <div id="clock" class="clock">--:--</div>
       <div id="date" class="date"></div>
     </div>
-    <div id="weather" class="weather"></div>
+    <div class="top-right">
+      <div id="weather" class="weather"></div>
+      <!-- Server chips and UPS live up here so they never cover the rows below -->
+      <div class="status-line">
+        <div id="status" class="status"></div>
+        <div id="ups" class="ups"></div>
+      </div>
+    </div>
   </header>
 
   <h2 class="row-title">Watch</h2>
@@ -53,11 +60,6 @@
       <span class="tile-icon">⚙</span><span class="tile-label">Fire TV settings</span>
     </button>
   </div>
-
-  <footer class="status-bar">
-    <div id="status" class="status"></div>
-    <div id="ups" class="ups"></div>
-  </footer>
 </section>
 
 <!-- REQUESTS -->
