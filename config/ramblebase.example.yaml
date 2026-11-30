@@ -89,7 +89,7 @@ apps:
   - { name: Netflix,     package: com.netflix.ninja }
   - { name: Disney+,     package: com.disney.disneyplus }
   - { name: Hulu,        package: com.hulu.plus }
-  - { name: Max,         package: com.hbo.hbonow }
+  - { name: HBO Max,     package: com.hbo.hbonow }
   - { name: Paramount+,  package: com.cbs.ott }
   - { name: Plex,        package: com.plexapp.android }
   - { name: Jellyfin,    package: org.jellyfin.androidtv }

@@ -101,7 +101,8 @@ def _app_tile(a: dict, c: dict) -> dict:
     pkg = str(a.get("package") or "")
     from_stick = PKG_RE.match(pkg) is not None and (ICON_DIR / f"app-{pkg}.png").exists()
     logo = app_links.logo_for(a)
-    return {**a, "web": app_links.web_for(a, plex_url(c), settings.jellyfin_url(c)),
+    name = app_links.RENAMED.get((pkg, str(a.get("name") or "")), a.get("name"))
+    return {**a, "name": name, "web": app_links.web_for(a, plex_url(c), settings.jellyfin_url(c)),
             # The app's own Fire TV banner (sent by a stick) beats a logo from dashboard-icons.
             "icon": f"/api/appicon/{pkg}.png" if from_stick else (f"/api/icon/{logo}.png" if logo else ""),
             "icon_kind": "banner" if from_stick else "logo",
@@ -1155,7 +1156,8 @@ async def api_setup_apps(request: Request):
         if not a.get("package"):
             continue
         inst = installed.pop(a["package"], None)
-        items.append({"package": a["package"], "name": a.get("name") or (inst or {}).get("label") or a["package"],
+        nm = app_links.RENAMED.get((a["package"], str(a.get("name") or "")), a.get("name"))
+        items.append({"package": a["package"], "name": nm or (inst or {}).get("label") or a["package"],
                       "web": a.get("web", ""), "auto_web": app_links.web_for({**a, "web": ""}, plex_url(c),
                                                                              settings.jellyfin_url(c)),
                       "shown": True, "installed_on": (inst or {}).get("on", [])})

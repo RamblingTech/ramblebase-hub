@@ -37,6 +37,9 @@ BY_NAME = [
     ("pbs kids", "https://pbskids.org/video"), ("pbs", "https://www.pbs.org/video"),
 ]
 
+# Apps that changed their name back: an old name in ramblebase.yaml is shown as the new one.
+RENAMED = {("com.hbo.hbonow", "Max"): "HBO Max"}
+
 PLEX = {"com.plexapp.android"}
 JELLYFIN = {"org.jellyfin.androidtv"}
 EMBY = {"tv.emby.embyatv"}
@@ -67,7 +70,7 @@ def web_for(app: dict, plex_url: str = "", jellyfin_url: str = "") -> str:
 # Names in the dashboard-icons collection, which /api/icon/<name>.png downloads and keeps.
 ICON_BY_PACKAGE = {
     "com.netflix.ninja": "netflix", "com.disney.disneyplus": "disney-plus", "com.hulu.plus": "hulu",
-    "com.hbo.hbonow": "max", "com.cbs.ott": "paramount-plus", "com.amazon.firebat": "prime-video",
+    "com.hbo.hbonow": "hbo", "com.cbs.ott": "paramount-plus", "com.amazon.firebat": "prime-video",
     "com.amazon.firetv.youtube": "youtube", "com.google.android.youtube.tv": "youtube",
     "com.google.android.youtube.tvunplugged": "youtube-tv", "com.peacocktv.peacockandroid": "peacock",
     "tv.pluto.android": "pluto-tv", "com.apple.atve.amazon.appletv": "apple-tv-plus",
@@ -89,8 +92,8 @@ def logo_for(app: dict) -> str:
     if pkg in ICON_BY_PACKAGE:
         return ICON_BY_PACKAGE[pkg]
     name = str(app.get("name") or "").lower()
-    if name.strip() in ("max", "hbo max"):
-        return "max"
+    if name.strip() in ("max", "hbo max") or "hbo" in name:
+        return "hbo"
     for word, icon in ICON_BY_NAME:
         if word in name:
             return icon
