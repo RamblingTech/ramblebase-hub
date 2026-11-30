@@ -162,7 +162,9 @@ off Amazon's screensaver. Run it again any time to repair a stick.
 
 On the settings page, open **Homelab apps** → **+ Add an app**, pick an app (or search), type its address,
 press **Test**, then **Save**. Apps with live stats ask for what they need (an API key, or a username and
-password) and say where to find it. On the TV, open the **Homelab** tile. In a PC browser, clicking a tile opens
+password) and say where to find it. Ticked "Show on the home screen" (the default), a tile also appears in
+the **Homelab** row under your apps, as a quick view that updates every 30 seconds. On the TV, the
+**Homelab** tile opens the full screen with every app grouped by category. In a PC browser, clicking a tile opens
 that app, like Heimdall.
 
 **Proxmox (live stats): a read-only user, not root.** In the Proxmox web page, click a node → **Shell**:

@@ -116,7 +116,7 @@
   /* Back button (called by the native app). Returns true if handled. */
   window.rbBack = function () {
     if (!$('#confirm').classList.contains('hidden')) { closeConfirm(); return true; }
-    if (current === 'labd') { show('lab'); return true; }
+    if (current === 'labd') { show(labdFrom); return true; }
     if (current !== 'home') { show('home'); return true; }
     return true;
   };
@@ -162,6 +162,7 @@
     $('#go-requests').classList.toggle('hidden', !on('requests'));
     $('#go-cameras').classList.toggle('hidden', !on('cameras'));
     $('#go-lab').classList.toggle('hidden', !on('hub'));
+    if (!on('hub')) { $('#hubrow').classList.add('hidden'); $('#hubrow-title').classList.add('hidden'); $('#hubrow').innerHTML = ''; }
     if (!on('weather')) $('#weather').innerHTML = '';
     if (!on('status')) $('#status').innerHTML = '';
     if (!on('ups')) { $('#ups').textContent = ''; $('#ups').className = 'ups'; }
@@ -178,6 +179,7 @@
     if (on('livetv')) loadLiveTV();
     if (on('plex')) loadPlexRows();
     if (on('jellyfin')) loadJellyfinRows();
+    if (on('hub')) loadHomeLab();
     loadBanners();
     if (on('weather')) getJSON('/api/weather').then(function (w) {
       $('#weather').innerHTML = '';
@@ -497,9 +499,11 @@
       b.appendChild(el('div', 'lab-big', t.big || ''));
       (t.lines || []).slice(0, 2).forEach(function (l) { b.appendChild(el('div', 'lab-line', l)); });
     }
+    b._t = t;
     b.addEventListener('click', function () {
+      var t = b._t;
       labFocusId = t.id;
-      if (t.detail) openLabDetail(t.id);
+      if (t.detail) openLabDetail(t.id, current);
       else if (!N && t.url) window.open(t.url, '_blank');     // in a PC browser: open the app, like Heimdall
       else toast(t.name + ': ' + (t.big || (t.stats || []).map(function (x) { return x.label + ' ' + x.value; }).join(' · '))
                  + (t.lines && t.lines[0] ? ' · ' + t.lines[0] : ''), t.status === 'bad');
@@ -536,8 +540,38 @@
   }
   setInterval(function () { if (current === 'lab') loadLab(false); }, 30000);
 
-  function openLabDetail(id) {
+  /* Homelab quick view on the home screen. Updated in place every 30 seconds,
+     so the numbers change without the remote losing its spot. */
+  function loadHomeLab() {
+    getJSON('/api/hub').then(function (tiles) {
+      var row = $('#hubrow'), title = $('#hubrow-title');
+      tiles = tiles.filter(function (t) { return t.home; });
+      row.classList.toggle('hidden', !tiles.length);
+      title.classList.toggle('hidden', !tiles.length);
+      var old = Array.prototype.slice.call(row.children);
+      var same = old.length === tiles.length && old.every(function (b, i) { return b._t && b._t.id === tiles[i].id; });
+      if (same) {
+        old.forEach(function (b, i) {
+          var fresh = labCard(tiles[i]);
+          b.className = fresh.className + ' mini';
+          b.innerHTML = '';
+          while (fresh.firstChild) b.appendChild(fresh.firstChild);
+          b._t = tiles[i];
+        });
+        return;
+      }
+      var had = row.contains(document.activeElement);
+      row.innerHTML = '';
+      tiles.forEach(function (t) { var b = labCard(t); b.classList.add('mini'); row.appendChild(b); });
+      if (had) focusFirst(row.querySelector('.f'));
+    }).catch(function () {});
+  }
+  setInterval(function () { if (current === 'home' && on('hub')) loadHomeLab(); }, 30000);
+
+  var labdFrom = 'lab';   // where Back goes from a details page: the Homelab screen or home
+  function openLabDetail(id, from) {
     labDetailId = id;
+    labdFrom = from === 'home' ? 'home' : 'lab';
     show('labd');
     $('#labd-body').innerHTML = '';
     $('#labd-head').innerHTML = '';

@@ -215,3 +215,15 @@ body:not(.on-home) .bg-layer { display: none; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-stat-value { font-size: 32px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-stats.n4 .lab-stat-value { font-size: 26px; }
+
+/* Homelab quick view row on the home screen */
+.hubrow .lab-card.mini { flex: 0 0 440px; height: 180px; padding: 18px 22px; gap: 4px; }
+.lab-card.mini .lab-icon, .lab-card.mini .lab-letter { width: 44px; height: 44px; font-size: 24px; }
+.lab-card.mini .lab-name { font-size: 25px; }
+.lab-card.mini .lab-stats { margin-top: 10px; gap: 10px; }
+.lab-card.mini .lab-stat-label { font-size: 15px; }
+.lab-card.mini .lab-stat-value { font-size: 28px; }
+.lab-card.mini .lab-stats.n4 .lab-stat-value { font-size: 22px; }
+.lab-card.mini .lab-big { font-size: 32px; margin-top: 4px; }
+.lab-card.mini.bad .lab-big { font-size: 26px; }
+.lab-card.mini .lab-line { font-size: 19px; }

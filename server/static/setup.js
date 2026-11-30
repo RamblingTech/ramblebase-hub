@@ -306,7 +306,8 @@
       var a = appById(it.app);
       who.innerHTML = '<b></b><small></small>';
       who.querySelector('b').textContent = it.name;
-      who.querySelector('small').textContent = (a ? a.name : it.app) + (it.stats ? ' · live stats' : '') + ' · ' + it.url;
+      who.querySelector('small').textContent = (a ? a.name : it.app) + (it.stats ? ' · live stats' : '') +
+        (it.home !== false ? ' · on home screen' : '') + ' · ' + it.url;
       row.appendChild(who);
       [['↑', 'Move up', function () { moveHub(it.id, 'up'); }, i === 0],
        ['↓', 'Move down', function () { moveHub(it.id, 'down'); }, i === hubItems.length - 1],
@@ -382,6 +383,7 @@
     $('#hf-help').textContent = a.help || (a.stats ? '' : 'The tile shows whether it\'s up. In a PC browser, clicking it opens the app.');
     $('#hf-name').value = it ? it.name : a.name;
     $('#hf-url').value = it ? it.url : '';
+    $('#hf-home').checked = it ? it.home !== false : true;
     $('#hf-url').placeholder = a.scheme + '://192.168.1.10' + (a.port === 80 || a.port === 443 ? '' : ':' + a.port);
     var box = $('#hf-fields'); box.innerHTML = '';
     a.fields.forEach(function (f) {
@@ -407,7 +409,8 @@
     $('#hf-url').focus();
   }
   function readHubForm() {
-    var a = hubEditing.app, body = { app: a.id, name: $('#hf-name').value, url: $('#hf-url').value };
+    var a = hubEditing.app, body = { app: a.id, name: $('#hf-name').value, url: $('#hf-url').value,
+                                     home: $('#hf-home').checked };
     if (hubEditing.item) body.id = hubEditing.item.id;
     a.fields.forEach(function (f) {
       var e = $('#hff-' + f.key);
