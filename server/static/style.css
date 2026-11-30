@@ -299,3 +299,11 @@ body:not(.on-home) .bg-layer { display: none; }
   background: linear-gradient(90deg, rgba(var(--bg-rgb),.85) 0%, rgba(var(--bg-rgb),.35) 60%, transparent 100%),
               linear-gradient(0deg, rgba(var(--bg-rgb),.9) 0%, transparent 45%); }
 body:not(.on-home) .preview { display: none; }
+
+/* Trailer playing: the home screen fades away and the trailer fills the screen */
+#home { transition: opacity .8s ease; }
+body.previewing #home { opacity: 0; }
+body.previewing .preview.on { opacity: 1; }
+body.previewing .preview::after { opacity: 0; }
+.preview::after { transition: opacity .8s ease; }
+body.previewing .bg-layer { opacity: 0; }

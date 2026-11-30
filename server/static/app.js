@@ -140,6 +140,7 @@
 
   /* Back button (called by the native app). Returns true if handled. */
   window.rbBack = function () {
+    if (document.body.classList.contains('previewing')) { unfadeHome(true); return true; }
     if (!$('#trailer').classList.contains('hidden')) { closeTrailer(); return true; }
     if (!$('#info').classList.contains('hidden')) { closeInfo(); return true; }
     if (!$('#confirm').classList.contains('hidden')) { closeConfirm(); return true; }
@@ -574,15 +575,41 @@
         stopPreview();
         previewFor = item;
         var box = $('#preview');
-        box.appendChild(playerFor(t, true));
+        var player = playerFor(t, true);
+        box.appendChild(player);
         box.classList.remove('hidden');
         setTimeout(function () { box.classList.add('on'); }, 50);
+        // As soon as it's actually playing, the home screen fades away and the trailer fills the screen.
+        if (player.tagName === 'VIDEO') player.addEventListener('playing', function () { if (previewFor === item) fadeHome(); });
+        else player.addEventListener('load', function () { setTimeout(function () { if (previewFor === item) fadeHome(); }, 1200); });
       });
     }, 1000);   // how long you rest on a tile before its trailer starts
   }
+
+  // The home screen faded away for a trailer. Any key, a mouse move or Back brings it back; if the
+  // trailer is still playing it fades away again after 4 seconds of nothing.
+  var fadeTimer = null;
+  function fadeHome() {
+    clearTimeout(fadeTimer);
+    if (previewFor && current === 'home') document.body.classList.add('previewing');
+  }
+  function unfadeHome(again) {
+    var was = document.body.classList.contains('previewing');
+    document.body.classList.remove('previewing');
+    clearTimeout(fadeTimer);
+    if (again && previewFor) fadeTimer = setTimeout(fadeHome, 4000);
+    return was;
+  }
+  document.addEventListener('mousemove', function () { if (previewFor) unfadeHome(true); });
+  document.addEventListener('keydown', function (ev) {
+    if (!previewFor) return;
+    // While it's faded, the first key only brings the screen back (the remote doesn't move yet).
+    if (unfadeHome(true)) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+  }, true);
   function stopPreview() {
     clearTimeout(previewTimer);
     previewFor = null;
+    unfadeHome(false);
     var box = $('#preview');
     box.classList.remove('on');
     box.innerHTML = '';             // removing the player stops it and frees its memory (1 GB stick)
@@ -1259,6 +1286,14 @@
      (shown when there's more to see) and you can click-and-drag a row sideways. */
   if (!N) {
     document.body.classList.add('pc');
+    // Pointing at a tile highlights it, the same as moving onto it with the remote. Its trailer
+    // preview (Suggested row) starts the same way too.
+    document.addEventListener('mouseover', function (e) {
+      var t = e.target.closest && e.target.closest('.view.active .f');
+      if (t && t !== document.activeElement && !document.body.classList.contains('previewing')) {
+        try { t.focus({ preventScroll: true }); } catch (err) { t.focus(); }
+      }
+    });
     document.querySelectorAll('.row').forEach(function (row) {
       var wrap = el('div', 'row-wrap');
       row.parentNode.insertBefore(wrap, row);
