@@ -1056,6 +1056,57 @@
   tick();
   setInterval(tick, 10000);
   document.body.classList.add('on-home');
+
+  /* ---------------- computer's browser: mouse controls for the rows ----------------
+     On the stick the remote moves along a row. With a mouse, each row gets ‹ › buttons at its ends
+     (shown when there's more to see) and you can click-and-drag a row sideways. */
+  if (!N) {
+    document.body.classList.add('pc');
+    document.querySelectorAll('.row').forEach(function (row) {
+      var wrap = el('div', 'row-wrap');
+      row.parentNode.insertBefore(wrap, row);
+      wrap.appendChild(row);
+      var left = el('button', 'row-arrow left', '‹'), right = el('button', 'row-arrow right', '›');
+      [left, right].forEach(function (b, i) {
+        b.tabIndex = -1;
+        b.setAttribute('aria-label', i ? 'Scroll right' : 'Scroll left');
+        b.addEventListener('click', function () {
+          row.scrollBy({ left: (i ? 1 : -1) * row.clientWidth * 0.8, behavior: 'smooth' });
+        });
+        wrap.appendChild(b);
+      });
+      function arrows() {
+        var more = row.scrollWidth > row.clientWidth + 4 && !row.classList.contains('hidden');
+        left.hidden = !more || row.scrollLeft < 4;
+        right.hidden = !more || row.scrollLeft + row.clientWidth > row.scrollWidth - 4;
+      }
+      row.addEventListener('scroll', arrows);
+      new MutationObserver(arrows).observe(row, { childList: true, attributes: true, attributeFilter: ['class'] });
+      window.addEventListener('resize', arrows);
+      arrows();
+
+      // Click and drag sideways. A drag doesn't count as a click on the tile you started on.
+      var downX = null, startLeft = 0, dragged = false;
+      row.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        downX = e.clientX; startLeft = row.scrollLeft; dragged = false;
+      });
+      window.addEventListener('mousemove', function (e) {
+        if (downX === null) return;
+        var dx = e.clientX - downX;
+        if (Math.abs(dx) > 6) { dragged = true; row.classList.add('dragging'); }
+        if (dragged) row.scrollLeft = startLeft - dx;
+      });
+      window.addEventListener('mouseup', function () {
+        downX = null;
+        setTimeout(function () { row.classList.remove('dragging'); }, 0);
+      });
+      row.addEventListener('click', function (e) {
+        if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; }
+      }, true);
+      row.addEventListener('dragstart', function (e) { e.preventDefault(); });   // don't drag the pictures
+    });
+  }
   loadBackgrounds();
   loadConfig().then(function () {
     reportApps();

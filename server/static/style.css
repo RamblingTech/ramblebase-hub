@@ -42,6 +42,16 @@ button { font: inherit; color: inherit; }
 .row-title { font-size: 30px; font-weight: 500; color: var(--muted); margin: 26px 0 14px; }
 .row { display: flex; gap: 26px; overflow-x: auto; padding: 22px 20px 26px; margin: 0 -20px; scrollbar-width: none; }
 .row::-webkit-scrollbar { display: none; }
+/* Computer's browser only: ‹ › buttons at the ends of a row, and click-and-drag (see app.js) */
+.row-wrap { position: relative; }
+.row-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 64px; height: 64px;
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(var(--bg-rgb), .92); color: var(--text); font-size: 44px;
+  line-height: 1; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+.row-arrow:hover { background: var(--accent); color: var(--on-accent); }
+.row-arrow.left { left: -30px; } .row-arrow.right { right: -30px; }
+.row-arrow[hidden] { display: none; }
+.pc .row { cursor: grab; } .pc .row.dragging { cursor: grabbing; user-select: none; }
+.pc .row.dragging * { pointer-events: none; }
 
 /* tiles */
 .tile {
