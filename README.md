@@ -273,8 +273,8 @@ Amazon's home screen comes straight back.
   **Try again** on the TV.
 - **`stickupdate` says FAILED** → the stick is off, ADB Debugging is off, or you haven't approved this
   server on the TV yet (look for the prompt, tick *Always allow*).
-- **An app's card says "Needs setup"** → it's switched on but missing its address or key. Press **Test**
-  to see what's wrong.
+- **A Homelab app is red, or its TV feature doesn't show** → on the settings page press **Edit** on it, then
+  **Test** to see what's wrong (usually the address or key). Also check that TV's **Home screen rows** card.
 - **Settings page says it couldn't save** → `config` must not be mounted read-only in `docker-compose.yml`.
 - **Standby shows snapshots instead of smooth video** → Birdseye `restream: true` is missing in Frigate.
 - **No person pop-ups** → Frigate's detection is off, or nobody's been seen yet. Check Frigate's *Review* page.
