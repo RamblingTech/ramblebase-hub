@@ -309,7 +309,7 @@ def save(changes: dict):
                     _set(q, "start", v.get("start", "23:00"))
                     _set(q, "end", v.get("end", "06:00"))
                 else:
-                    _set(doc, k, v)
+                    _set(doc, k, _flow(v) if isinstance(v, dict) else v)
             continue
         sec = _get_section(doc, name)
         if "enabled" not in sec:

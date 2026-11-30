@@ -86,6 +86,7 @@ async def api_config(request: Request, stick: str = "", name: str = ""):
         "standby": tv["standby"],
         "screen_edges": tv["screen_edges"],
         "order": tv["order"],
+        "hidden_sections": tvs.hidden_sections(tv),   # groups switched off for this TV
         "quiet_hours": tv["quiet_hours"],
         "drift_seconds": c.get("drift_seconds", 120),
         "frigate_url": fr.get("url", "").rstrip("/"),
@@ -1439,6 +1440,8 @@ def _setup_view(tid: str = "") -> dict:
         "tv": {"id": tid, "name": tv["name"], "rows": tv["rows"], "order": tv["order"],
                "theme_custom": tv["theme_custom"]},
         "section_names": tvs.SECTIONS,
+        "section_row": tvs.SECTION_ROW,
+        "extra_rows": {r: tvs.ROW_NAMES[r] for r in tvs.EXTRA_ROWS},
         "tvs": tvs.listing(c),
         "row_names": tvs.ROW_NAMES,
         "theme": tv["theme"],
@@ -1527,8 +1530,10 @@ async def api_setup_save(request: Request):
             await _save_tv_settings(tid, mine)
     ch: dict = {}
     if "rows" in b:
-        # Main has no on/off rows (a browser shows everything), just the order.
-        ch.setdefault("general", {})["home_order"] = tvs.clean_order((b["rows"] or {}).get("order"))
+        # Main (what a browser shows): the same switches and order as a TV, kept as home_rows / home_order.
+        r_ = b["rows"] or {}
+        ch.setdefault("general", {}).update({"home_order": tvs.clean_order(r_.get("order")),
+                                             "home_rows": {r: bool(r_.get(r)) for r in tvs.ROWS}})
     if "general" in b:
         g = b["general"]
         ch.setdefault("general", {}).update({

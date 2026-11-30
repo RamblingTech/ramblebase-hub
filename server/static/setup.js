@@ -139,7 +139,6 @@
       : (v.tvs.length ? 'Pick a TV to set it up. ' : 'No Fire Stick has connected yet. When one does, it appears here, starting blank. ') +
         'These main settings are what a computer\'s browser shows.';
     document.querySelectorAll('.tvtag').forEach(function (t) { t.textContent = v.tv.name; });
-    $('#rows-onoff').hidden = !v.tv.id;   // main (a browser) shows every row; only the order applies
   }
   var order = [];
   function drawOrder() {
@@ -147,9 +146,15 @@
     box.innerHTML = '';
     order.forEach(function (k, i) {
       var r = document.createElement('div'); r.className = 'order-row';
+      // Tick = shown on this TV; ↑ ↓ = where.
+      var row = view.section_row[k];
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!rowOn[row];
+      cb.setAttribute('aria-label', 'Show ' + view.section_names[k]);
+      cb.addEventListener('change', function () { rowOn[row] = cb.checked; r.classList.toggle('off', !cb.checked); });
       var n = document.createElement('span'); n.className = 'n'; n.textContent = (i + 1) + '.';
       var t = document.createElement('span'); t.className = 't'; t.textContent = view.section_names[k];
-      r.appendChild(n); r.appendChild(t);
+      r.classList.toggle('off', !cb.checked);
+      r.appendChild(cb); r.appendChild(n); r.appendChild(t);
       [['↑', -1], ['↓', 1]].forEach(function (x) {
         var b = document.createElement('button'); b.className = 'small'; b.textContent = x[0];
         b.disabled = x[1] < 0 ? i === 0 : i === order.length - 1;
@@ -162,15 +167,19 @@
       box.appendChild(r);
     });
   }
+  var rowOn = {};
   function drawRows(v) {
     order = v.tv.order.slice();
+    rowOn = Object.assign({}, v.tv.rows);
     drawOrder();
+    // Requests and Cameras aren't groups of their own (Requests is a Home tile; Cameras is the
+    // standby view and pop-ups), so they get their own switches under the list.
     var box = $('#rows-list');
     box.innerHTML = '';
-    Object.keys(v.row_names).forEach(function (k) {
+    Object.keys(v.extra_rows).forEach(function (k) {
       var lab = document.createElement('label'); lab.className = 'check';
       var cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.row = k; cb.checked = !!v.tv.rows[k];
-      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + v.row_names[k]));
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + v.extra_rows[k]));
       box.appendChild(lab);
     });
   }
@@ -305,7 +314,7 @@
     switch (sec) {
       case 'theme': return { accent: themePick.accent, background: themePick.background,
                              follow_main: !!tvId && $('#th-follow').checked };
-      case 'rows': var r = { order: order.slice() };
+      case 'rows': var r = Object.assign({}, rowOn, { order: order.slice() });
         document.querySelectorAll('#rows-list input').forEach(function (cb) { r[cb.dataset.row] = cb.checked; });
         return r;
       case 'general': return { idle_minutes: $('#g-idle').value, drift_seconds: $('#g-drift').value,

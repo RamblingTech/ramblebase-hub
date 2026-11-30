@@ -19,8 +19,12 @@ import settings
 from settings import CONFIG_PATH, load_config
 
 # Rows on the home screen that can be switched off per TV.
-ROWS = ("homelab", "plex_continue", "plex_recent", "jf_continue", "jf_recent", "livetv", "requests", "cameras")
-ROW_NAMES = {"homelab": "Homelab (tiles, quick view, UPS and homelab alerts)",
+ROWS = ("watch", "homelab", "plex_continue", "plex_recent", "jf_continue", "jf_recent", "livetv", "home",
+        "requests", "cameras")
+# On unless switched off (older files don't have them).
+DEFAULT_ON = {"watch", "home"}
+ROW_NAMES = {"watch": "Watch (your apps)", "home": "Home tiles",
+             "homelab": "Homelab (tiles, quick view, UPS and homelab alerts)",
              "plex_continue": "Plex: Continue Watching", "plex_recent": "Plex: Recently Added",
              "jf_continue": "Jellyfin: Continue Watching", "jf_recent": "Jellyfin: Recently Added",
              "livetv": "Live TV", "requests": "Requests tile (Seerr)",
@@ -32,6 +36,16 @@ SECTIONS = {"watch": "Watch (your apps)", "homelab": "Homelab quick view",
             "plex_continue": "Continue Watching · Plex", "jf_continue": "Continue Watching · Jellyfin",
             "livetv": "Live TV", "plex_recent": "Recently Added · Plex", "jf_recent": "Recently Added · Jellyfin",
             "home": "Home tiles (Requests, Cameras, Homelab, Fire TV settings)"}
+
+
+# Which on/off switch each group in the order list uses (Requests and Cameras are switches of their own).
+SECTION_ROW = {"watch": "watch", "homelab": "homelab", "plex_continue": "plex_continue", "jf_continue": "jf_continue",
+               "livetv": "livetv", "plex_recent": "plex_recent", "jf_recent": "jf_recent", "home": "home"}
+EXTRA_ROWS = ("requests", "cameras")
+
+
+def hidden_sections(eff: dict) -> list:
+    return [k for k in SECTIONS if not eff["rows"].get(SECTION_ROW[k], True)]
 
 
 def clean_order(v) -> list:
@@ -96,7 +110,7 @@ def entries(c: dict) -> dict:
 
 def blank(name: str, idle: int = 10) -> dict:
     """A new stick: clock and weather only, nothing else switched on yet."""
-    return {"name": name, "rows": {r: False for r in ROWS}, "apps": [], "screen_edges": 0,
+    return {"name": name, "rows": {r: r == "watch" for r in ROWS}, "apps": [], "screen_edges": 0,
             "standby": True, "idle_minutes": idle,
             "quiet_hours": {"enabled": True, "start": "23:00", "end": "06:00"}}
 
@@ -130,24 +144,31 @@ def effective(c: dict, stick: str = "") -> dict:
     tv = entries(c).get(stick) if stick else None
     if tv is None:
         return {"id": "", "name": "Computer / main", "apps": [a for a in c.get("apps") or [] if isinstance(a, dict)],
-                "rows": {r: True for r in ROWS}, "order": clean_order(c.get("home_order")),
+                "rows": _rows(c.get("home_rows"), True), "order": clean_order(c.get("home_order")),
                 "screen_edges": c.get("screen_edges", 0), "standby": True,
                 "idle_minutes": c.get("idle_minutes", 10), "quiet_hours": main_quiet,
                 "theme": settings.theme(c), "theme_custom": True}
-    rows = dict(tv.get("rows")) if isinstance(tv.get("rows"), dict) else {}
-    for old, new in OLD_ROWS.items():
-        if old in rows:
-            for n in new:
-                rows.setdefault(n, rows[old])
+    rows = tv.get("rows")
     t = tv.get("theme") if isinstance(tv.get("theme"), dict) else None
     custom = bool(t and COLOR.match(str(t.get("accent", ""))) and COLOR.match(str(t.get("background", ""))))
     return {"id": stick, "name": str(tv.get("name") or "Fire TV"),
             "apps": [a for a in tv.get("apps") or [] if isinstance(a, dict)],
-            "rows": {r: rows.get(r) is True for r in ROWS}, "order": clean_order(tv.get("order")),
+            "rows": _rows(rows, False), "order": clean_order(tv.get("order")),
             "screen_edges": tv.get("screen_edges", 0), "standby": tv.get("standby", True) is not False,
             "idle_minutes": tv.get("idle_minutes", 10), "quiet_hours": _quiet(tv.get("quiet_hours"), main_quiet),
             "theme": {"accent": t["accent"], "background": t["background"]} if custom else settings.theme(c),
             "theme_custom": custom}
+
+
+def _rows(saved, missing_on: bool) -> dict:
+    """Every switch, from what's saved. A switch that isn't saved: main = on; a TV = off (it started blank),
+    except Watch and Home tiles, which older TVs didn't have."""
+    rows = dict(saved) if isinstance(saved, dict) else {}
+    for old, new in OLD_ROWS.items():
+        if old in rows:
+            for n in new:
+                rows.setdefault(n, rows[old])
+    return {r: rows[r] is True if r in rows else (missing_on or r in DEFAULT_ON) for r in ROWS}
 
 
 def features(on: dict, eff: dict) -> dict:

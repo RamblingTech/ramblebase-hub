@@ -79,6 +79,8 @@
   .order-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .order-row .n { color: var(--muted); width: 22px; text-align: right; }
   .order-row span.t { flex: 1; }
+  .order-row input { width: 18px; height: 18px; accent-color: var(--green); }
+  .order-row.off span.t { color: var(--muted); text-decoration: line-through; }
   .rowchecks .check { margin-top: 10px; }
   footer { color: var(--muted); font-size: 14px; margin-top: 30px; }
   /* Homelab apps */
@@ -164,12 +166,10 @@
     <div class="head"><h2>Home screen rows<small>Which rows this TV shows, and their order from top to bottom.</small></h2>
       <span class="tvtag"></span></div>
     <div class="body"><div class="fields">
-      <div id="rows-onoff">
-        <p class="help">Show on this TV (each also needs its connection set up further down):</p>
-        <div class="rowchecks" id="rows-list"></div>
-      </div>
-      <label>Order on the home screen, top to bottom (↑ ↓ to move). A row with nothing to show just doesn't appear.</label>
+      <p class="help">Tick the groups to show, and use ↑ ↓ to put them in order, top to bottom. A group with nothing
+        in it (say Plex isn't added under Homelab apps) just doesn't appear.</p>
       <div id="order-list"></div>
+      <div class="rowchecks" id="rows-list"></div>
       <div class="buttons"><button class="primary save">Save</button></div>
       <div class="msg"></div>
     </div></div>

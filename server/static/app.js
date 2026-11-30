@@ -216,12 +216,18 @@
   }
 
   // Put the home screen groups in the order picked on the settings page (Home screen rows).
-  function applyOrder(order) {
+  // Groups switched off there are hidden.
+  function applyOrder(order, hidden) {
     var home = $('#home');
     (order || []).forEach(function (k) {
       var sec = home.querySelector('.home-sec[data-key="' + k + '"]');
       if (sec) home.appendChild(sec);   // moving each to the end in turn = that order
     });
+    home.querySelectorAll('.home-sec').forEach(function (sec) {
+      sec.classList.toggle('hidden', (hidden || []).indexOf(sec.dataset.key) >= 0);
+    });
+    var f = document.activeElement;
+    if (!f || f.offsetParent === null) focusFirst();
   }
 
   // Which homelab apps are switched on (from the /setup page). Anything off is hidden.
@@ -1076,7 +1082,7 @@
       var edge = Math.max(0, Math.min(10, +c.screen_edges || 0));
       document.body.style.transform = edge ? 'scale(' + (1 - edge / 50) + ')' : '';
       if (appsChanged) { renderApps(); uploadIcons(); }
-      applyOrder(c.order);
+      applyOrder(c.order, c.hidden_sections);
       applyFeatures();
     });
   }
