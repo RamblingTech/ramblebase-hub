@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         return id == null ? "" : id;
     }
 
-    /** The stick's name from Fire TV settings (My Fire TV > About), e.g. "Bryan's Fire TV". */
+    /** The stick's name from Fire TV settings (My Fire TV > About), e.g. "Living Room Fire TV". */
     static String stickName(Context c) {
         String n = Settings.Global.getString(c.getContentResolver(), "device_name");
         return n == null || n.isEmpty() ? android.os.Build.MODEL : n;

@@ -1930,10 +1930,10 @@ US_STATES = {
 
 async def _find_town(q: str) -> list:
     """Look up a town for the weather. The lookup service only understands a bare town name, so
-    "Smyrna TN", "Smyrna, TN" and "Smyrna Tennessee" are split into the town and a hint
-    (state or country) that's used to put the right Smyrna first."""
+    "Springfield IL", "Springfield, IL" and "Springfield Illinois" are split into the town and a hint
+    (state or country) that's used to put the right Springfield first."""
     words = q.replace(",", " ").split()
-    for cut in range(len(words), 0, -1):          # try "Smyrna TN", then "Smyrna"
+    for cut in range(len(words), 0, -1):          # try "Springfield IL", then "Springfield"
         name, hint = " ".join(words[:cut]), " ".join(words[cut:])
         r = await _try_get("https://geocoding-api.open-meteo.com/v1/search",
                            params={"name": name, "count": 10, "language": "en"})
