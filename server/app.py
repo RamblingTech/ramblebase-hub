@@ -103,6 +103,25 @@ WMO = {0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog"
        82: "Heavy showers", 85: "Snow showers", 86: "Snow showers", 95: "Storms", 96: "Storms", 99: "Storms"}
 
 
+def _weather_kind(code: int) -> str:
+    """Open-Meteo weather code -> one of the TV's icons."""
+    if code in (0, 1):
+        return "clear"
+    if code == 2:
+        return "partly"
+    if code == 3:
+        return "cloudy"
+    if code in (45, 48):
+        return "fog"
+    if 71 <= code <= 77 or code in (85, 86):
+        return "snow"
+    if code >= 95:
+        return "storm"
+    if 51 <= code <= 67 or 80 <= code <= 82:
+        return "rain"
+    return "cloudy"
+
+
 @app.get("/api/weather")
 async def api_weather():
     async def run():
@@ -112,15 +131,18 @@ async def api_weather():
         loc = c.get("location") or {}
         url = ("https://api.open-meteo.com/v1/forecast"
                f"?latitude={loc.get('lat')}&longitude={loc.get('lon')}"
-               "&current=temperature_2m,weather_code"
+               "&current=temperature_2m,weather_code,is_day"
                "&daily=temperature_2m_max,temperature_2m_min"
                "&temperature_unit=fahrenheit&timezone=auto&forecast_days=1")
         try:
             async with httpx.AsyncClient(timeout=8) as c:
                 d = (await c.get(url)).json()
+            code = d["current"]["weather_code"]
             return {
                 "temp": round(d["current"]["temperature_2m"]),
-                "text": WMO.get(d["current"]["weather_code"], ""),
+                "text": WMO.get(code, ""),
+                "kind": _weather_kind(code),            # which animated icon the TV draws
+                "day": bool(d["current"].get("is_day", 1)),
                 "high": round(d["daily"]["temperature_2m_max"][0]),
                 "low": round(d["daily"]["temperature_2m_min"][0]),
             }

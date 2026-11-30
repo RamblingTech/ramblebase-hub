@@ -184,6 +184,7 @@
       $('#weather').innerHTML = '';
       if (!w) return;
       var b = el('b', null, w.temp + '°');
+      if (window.RBWeatherIcon && w.kind) b.insertAdjacentHTML('afterbegin', RBWeatherIcon(w.kind, w.day));
       $('#weather').appendChild(b);
       $('#weather').appendChild(document.createTextNode(
         (cfg.location ? cfg.location + ' · ' : '') + w.text + ' · H ' + w.high + '° L ' + w.low + '°'));
