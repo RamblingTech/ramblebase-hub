@@ -2,8 +2,9 @@
 (function () {
   'use strict';
   var view = null;
-  var READY_KEY = { location: 'weather', frigate: 'cameras', seerr: 'requests', plex: 'plex',
-                    jellyfin: 'jellyfin', tunarr: 'livetv', ups: 'ups' };
+  // Cards with an on/off switch, and which feature says they're set up. (Plex, Frigate, Seerr... are
+  // added under Homelab apps now.)
+  var READY_KEY = { location: 'weather' };
 
   function $(s, root) { return (root || document).querySelector(s); }
 
@@ -100,26 +101,6 @@
       $('#l-name').value = v.location.name || '';
       $('#l-lat').value = v.location.lat;
       $('#l-lon').value = v.location.lon;
-    }
-    if (want('frigate')) {
-      $('#f-url').value = v.frigate.url || '';
-      $('#f-stream').value = v.frigate.standby_stream || 'birdseye';
-      $('#f-cams').value = (v.frigate.cameras || []).join(', ');
-      $('#f-alerts').checked = v.frigate.alerts;
-      $('#f-zone').checked = v.frigate.require_zone;
-    }
-    if (want('seerr')) { $('#s-url').value = v.seerr.url || ''; keyField($('#s-key'), v.seerr.key); }
-    if (want('plex')) { $('#p-url').value = v.plex.url || ''; keyField($('#p-key'), v.plex.key); }
-    if (want('jellyfin')) {
-      $('#j-url').value = v.jellyfin.url || '';
-      keyField($('#j-key'), v.jellyfin.key);
-      $('#j-user').value = v.jellyfin.user || '';
-    }
-    if (want('tunarr')) $('#t-url').value = v.tunarr.url || '';
-    if (want('ups')) {
-      $('#u-host').value = v.ups.host || '';
-      $('#u-port').value = v.ups.port || 3493;
-      $('#u-name').value = v.ups.name || '';
     }
     Object.keys(READY_KEY).forEach(function (sec) {
       if (want(sec)) $('.on', card(sec)).checked = !!v[sec].enabled;
@@ -331,14 +312,6 @@
                                screen_edges: $('#g-edges').value, standby: $('#g-sb').checked,
                                quiet_enabled: $('#g-qon').checked, quiet_start: $('#g-qs').value, quiet_end: $('#g-qe').value };
       case 'location': return { enabled: enabled, name: $('#l-name').value, lat: $('#l-lat').value, lon: $('#l-lon').value };
-      case 'frigate': return { enabled: enabled, url: $('#f-url').value, standby_stream: $('#f-stream').value,
-                               cameras: $('#f-cams').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
-                               alerts: $('#f-alerts').checked, require_zone: $('#f-zone').checked };
-      case 'seerr': return { enabled: enabled, url: $('#s-url').value, new_key: $('#s-key').value };
-      case 'plex': return { enabled: enabled, url: $('#p-url').value, new_key: $('#p-key').value };
-      case 'jellyfin': return { enabled: enabled, url: $('#j-url').value, new_key: $('#j-key').value, user: $('#j-user').value };
-      case 'tunarr': return { enabled: enabled, url: $('#t-url').value };
-      case 'ups': return { enabled: enabled, host: $('#u-host').value, port: $('#u-port').value, name: $('#u-name').value };
     }
   }
 
@@ -350,9 +323,8 @@
     return api('POST', '/api/setup' + tq(), body).then(function (v) {
       fill(v, sec);
       if (!quiet) {
-        var ready = sec === 'general' || !body[sec].enabled || v.ready[READY_KEY[sec]];
-        msg(sec, ready ? 'Saved.' : 'Saved, but it still needs its address' +
-          (sec === 'seerr' || sec === 'plex' || sec === 'jellyfin' ? ' and key' : '') + ' before it shows on the TV.', ready);
+        var ready = !READY_KEY[sec] || !body[sec].enabled || v.ready[READY_KEY[sec]];
+        msg(sec, ready ? 'Saved.' : 'Saved, but it still needs its town before it shows on the TV.', ready);
       }
     }).catch(function (e) { msg(sec, e.message, false); })
       .then(function () { if (btn) btn.disabled = false; });
@@ -364,9 +336,6 @@
     msg(sec, 'Testing…', true);
     api('POST', '/api/setup/test/' + sec, read(sec)).then(function (r) {
       msg(sec, r.message, r.ok);
-      if (sec === 'frigate' && r.cameras && r.cameras.length && !$('#f-cams').value.trim()) {
-        $('#f-cams').value = r.cameras.join(', ');
-      }
     }).catch(function (e) { msg(sec, e.message, false); })
       .then(function () { btn.disabled = false; });
   }
@@ -438,6 +407,9 @@
     m.textContent = text || '';
     m.className = 'msg' + (text ? (ok === 'note' ? ' note' : ok ? ' ok' : ' bad') : '');
   }
+  // What each of these apps switches on on the TV (shown in the list).
+  var TV_DOES = { plex: 'Plex rows', jellyfin: 'Jellyfin rows', seerr: 'Requests', jellyseerr: 'Requests',
+                  frigate: 'camera view and pop-ups', tunarr: 'Live TV', nut: 'UPS line and power alerts' };
   function appById(id) { return catalog.filter(function (a) { return a.id === id; })[0]; }
 
   function loadHub() {
@@ -468,8 +440,9 @@
       var a = appById(it.app);
       who.innerHTML = '<b></b><small></small>';
       who.querySelector('b').textContent = it.name;
-      who.querySelector('small').textContent = (a ? a.name : it.app) + (it.stats ? ' · live stats' : '') +
-        (it.home !== false ? ' · on home screen' : '') + ' · ' + it.url;
+      var tv = TV_DOES[it.app] ? ' · TV: ' + TV_DOES[it.app] : '';
+      var tile = it.tile === false ? ' · no tile' : (it.stats ? ' · live stats' : '') + (it.home !== false ? ' · on home screen' : '');
+      who.querySelector('small').textContent = (a ? a.name : it.app) + tv + tile + ' · ' + it.url;
       row.appendChild(who);
       [['↑', 'Move up', function () { moveHub(it.id, 'up'); }, i === 0],
        ['↓', 'Move down', function () { moveHub(it.id, 'down'); }, i === hubItems.length - 1],
@@ -552,7 +525,8 @@
       if (f.kind === 'checkbox') {
         var lab = document.createElement('label'); lab.className = 'check';
         var cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = id;
-        cb.checked = !!(it && it[f.key]);
+        // A saved tile keeps its choice; a new one (or a setting the tile didn't have yet) starts at the default.
+        cb.checked = it && f.key in it ? !!it[f.key] : !!f.default;
         lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + f.label));
         box.appendChild(lab);
       } else {
@@ -560,7 +534,10 @@
         var inp = document.createElement('input'); inp.id = id; inp.autocomplete = 'off';
         inp.type = f.kind === 'password' ? 'password' : 'text';
         if (f.kind === 'password') inp.placeholder = it && it.secrets_set && it.secrets_set[f.key] ? 'Saved. Leave blank to keep it.' : 'Paste it here';
-        else { inp.placeholder = f.placeholder || ''; inp.value = it && it[f.key] ? it[f.key] : ''; }
+        else {
+          inp.placeholder = f.placeholder || '';
+          inp.value = it && it[f.key] != null ? it[f.key] : (it ? '' : (f.default || ''));
+        }
         box.appendChild(inp);
       }
       if (f.help) { var hp = document.createElement('p'); hp.className = 'help'; hp.style.margin = '6px 0 0'; hp.textContent = f.help; box.appendChild(hp); }
@@ -592,7 +569,7 @@
     api('POST', '/api/setup/hub', readHubForm()).then(function () {
       delete $('#hubcard').dataset.dirty;
       $('#hub-form').hidden = true;
-      hubMsg('#hub-msg', name + ' saved. It shows on the TV\'s Homelab screen within about 2 minutes.', true);
+      hubMsg('#hub-msg', name + ' saved. The TV picks it up within 5 minutes.', true);
       return loadHub();
     }).catch(function (e) { hubMsg('#hf-msg', e.message, false); })
       .then(function () { b.disabled = false; });

@@ -18,6 +18,7 @@ class Field:
     kind: str = "text"          # text, password (kept in secrets.yaml), checkbox
     placeholder: str = ""
     help: str = ""
+    default: object = None      # what a new tile starts with (checkbox True/False, or text)
 
 
 @dataclass
@@ -55,6 +56,7 @@ TRUENAS_FIELDS = [
 
 CATALOG = [
     # Servers and storage
+    App("nut", "UPS (NUT)", "Servers and storage", 3493, "nut"),
     App("proxmox", "Proxmox", "Servers and storage", 8006, "proxmox", "https", True, PROXMOX_FIELDS,
         "VMs and containers running, CPU, memory and storage for every node."),
     App("truenas", "TrueNAS", "Servers and storage", 443, "truenas-scale", "https", True, TRUENAS_FIELDS,
@@ -238,7 +240,7 @@ LIVE = {
                        help="Leave both blank and use port 5000."),
                  SSL_FIELD],
                 "Use http://FRIGATE-IP:5000. It gives the same numbers as the login port 8971, needs no "
-                "password, and RambleBase's Cameras card uses 5000 anyway. Keep 5000 inside your home "
+                "password, and the TV's camera view uses it too. Keep 5000 inside your home "
                 "network (never forward it to the internet). Shows cameras streaming, detector speed and uptime."),
     "unifi": ([KEY("API key", "In UniFi Network, click the plug icon (Integrations) in the narrow icon bar on the far left, "
                               "or open https://YOUR-CONSOLE-IP/network/default/integrations. Then Create New API Key. "
@@ -261,15 +263,61 @@ LIVE = {
     "mainsail": ([], "Print state, progress and temperatures (via Moonraker, no key needed)."),
     "fluidd": ([], "Print state, progress and temperatures (via Moonraker, no key needed)."),
 }
+LIVE["nut"] = ([Field("ups_name", "UPS name (optional)", help="Leave blank to use the first UPS the NUT server has.")],
+               "The computer running NUT (often a Raspberry Pi), port 3493. Shows the battery charge, "
+               "time left and load, a UPS line on the home screen, and a pop-up when the power goes out.")
+
 for _a in CATALOG:
     if _a.id in LIVE:
         _a.stats = True
         _a.fields, _a.help = LIVE[_a.id]
+
+
+# ---------- apps that also switch on something on the TV ----------
+#
+# Adding one of these does two things: a Homelab tile (optional, the tickbox) and a TV feature
+# (Plex rows, the camera view, the Requests tile...). Their extra settings are asked for in the same
+# form. The first tile of each kind drives the feature; see _sync_feature in app.py.
+
+TILE_FIELD = Field("tile", "Also show it as a tile on the Homelab screen", "checkbox", default=True)
+FEATURE_OF = {"plex": "plex", "jellyfin": "jellyfin", "seerr": "seerr", "jellyseerr": "seerr",
+              "tunarr": "tunarr", "frigate": "frigate", "nut": "ups"}
+TV_FEATURE = {
+    "plex": ([], "On the TV: Continue Watching and Recently Added rows. Each TV picks which of the two it "
+                 "shows in its Home screen rows card."),
+    "jellyfin": ([Field("user", "Jellyfin user for Continue Watching (optional)",
+                        help="Whose Continue Watching to show. Blank = the first user.")],
+                 "On the TV: Continue Watching and Recently Added rows. Each TV picks which of the two it "
+                 "shows in its Home screen rows card."),
+    "seerr": ([], "On the TV: a Requests tile, so the family can search for a movie or show and request it."),
+    "jellyseerr": ([], "On the TV: a Requests tile, so the family can search for a movie or show and request it."),
+    "tunarr": ([], "On the TV: a Live TV row and a TV guide for your Tunarr channels."),
+    "frigate": ([Field("idle_minutes", "Minutes with no remote presses before the camera view comes up",
+                       placeholder="10", default="10",
+                       help="New TVs start with this. Each TV can change it in its Screen and timers card."),
+                 Field("standby_stream", "Camera view stream", placeholder="birdseye", default="birdseye",
+                       help="birdseye shows every camera at once. For live video turn on "
+                            "birdseye: restream: true in Frigate; without it the TV shows snapshots."),
+                 Field("cameras", "Cameras for the snapshot view (comma-separated)",
+                       placeholder="driveway, front_door", help="Blank = every camera Frigate has."),
+                 Field("alerts", "Pop up on the TV when a person shows up", "checkbox", default=True),
+                 Field("cooldown_seconds", "Seconds before the same camera can pop up again", placeholder="120",
+                       default="120"),
+                 Field("require_zone", "Only when the person is inside a zone you drew in Frigate", "checkbox",
+                       default=False)],
+                "On the TV: the camera view when nobody's using the remote, and person pop-ups over any app."),
+    "nut": ([], ""),
+}
+for _a in CATALOG:
+    if _a.id in TV_FEATURE:
+        extra, what = TV_FEATURE[_a.id]
+        _a.fields = list(_a.fields) + list(extra) + [TILE_FIELD]
+        _a.help = " ".join(x for x in (_a.help, what) if x)
 
 BY_ID = {a.id: a for a in CATALOG}
 
 
 def as_json() -> list:
     return [{"id": a.id, "name": a.name, "category": a.category, "port": a.port, "icon": a.icon,
-             "scheme": a.scheme, "stats": a.stats, "help": a.help,
+             "scheme": a.scheme, "stats": a.stats, "help": a.help, "tv_feature": a.id in FEATURE_OF,
              "fields": [f.__dict__ for f in a.fields]} for a in CATALOG]

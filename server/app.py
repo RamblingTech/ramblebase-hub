@@ -75,7 +75,7 @@ async def api_config(request: Request, stick: str = "", name: str = ""):
     c = load_config()
     fr = c.get("frigate") or {}
     tv = tvs.effective(c, sid)
-    on = tvs.features({**features(c), "hub": bool(hub.items(c))}, tv)
+    on = tvs.features({**features(c), "hub": bool(hub.tiles(c))}, tv)
     return {
         "tv": {"id": tv["id"], "name": tv["name"]},
         "features": on,
@@ -90,7 +90,7 @@ async def api_config(request: Request, stick: str = "", name: str = ""):
         "drift_seconds": c.get("drift_seconds", 120),
         "frigate_url": fr.get("url", "").rstrip("/"),
         "standby_stream": fr.get("standby_stream", "birdseye"),
-        "cameras": fr.get("cameras", []),
+        "cameras": fr.get("cameras") or (await _frigate_cameras(fr) if on["cameras"] else []),
         # Each app tile also gets its website, for when the page is opened on a computer.
         "apps": [_app_tile(a, c) for a in tv["apps"]],
         "seerr_enabled": on["requests"],
@@ -108,6 +108,21 @@ def _app_tile(a: dict, c: dict) -> dict:
             "icon": f"/api/appicon/{pkg}.png" if from_stick else (f"/api/icon/{logo}.png" if logo else ""),
             "icon_kind": "banner" if from_stick else "logo",
             "icon_from_stick": from_stick}
+
+
+async def _frigate_cameras(fr: dict) -> list:
+    """No cameras listed in Frigate's settings = every camera Frigate has (asked once every 10 minutes)."""
+    url = str(fr.get("url") or "").rstrip("/")
+
+    async def run():
+        async with httpx.AsyncClient(timeout=5) as cl:
+            r = await cl.get(f"{url}/api/config")
+            r.raise_for_status()
+            return sorted((r.json().get("cameras") or {}).keys())
+    try:
+        return await cached("frigate-cams", 600, run) or []
+    except Exception:
+        return []
 
 
 # ---------- server up/down ----------
@@ -227,6 +242,23 @@ async def _nut(host: str, port: int, name: str) -> dict | None:
         }
     except Exception:
         return None
+
+
+async def _nut_tile(item: dict, sec: dict | None = None) -> dict:
+    """The UPS (NUT) Homelab tile."""
+    host, port = hub._host_port(item["url"])
+    u = await _nut(host, port or 3493, str(item.get("ups_name") or ""))
+    if not u:
+        return {"status": "bad", "big": "Can't reach NUT", "lines": [f"Nothing answered at {host}:{port}"]}
+    stats = [{"label": "Charge", "value": f"{u['charge']}%"}]
+    if u["runtime_min"] is not None:
+        stats.append({"label": "Time left", "value": f"{u['runtime_min']} min"})
+    if u["load"] is not None:
+        stats.append({"label": "Load", "value": f"{u['load']}%"})
+    return {"status": "bad" if u["low"] else "warn" if u["on_battery"] else "good", "stats": stats,
+            "lines": ["On battery" if u["on_battery"] else "On mains power"]}
+
+hub.register({"nut": _nut_tile}, {})
 
 
 @app.get("/api/ups")
@@ -587,7 +619,7 @@ async def _homelab_watcher():
             # Homelab tiles: a tile that's red twice in a row (about a minute) pops up over any app
             # and puts a banner on the home screen until it's fixed. Uses the same numbers the
             # tiles show (shared cache), so it adds no extra load.
-            tiles = hub.items(c)
+            tiles = hub.tiles(c)
             keep = {f"tile:{t['id']}" for t in tiles}
             for key in list(_banners):
                 if (key.startswith("tile:") and key not in keep) or key.startswith("down:") and key != "down:NUT":
@@ -947,7 +979,7 @@ async def api_hub():
     """Every tile with its live status, in the order they're saved."""
     async def one(it):
         return {**_hub_public(it), **await cached(f"hub:{it['id']}", 20, lambda: hub.card(it))}
-    return await asyncio.gather(*[one(i) for i in hub.items()])
+    return await asyncio.gather(*[one(i) for i in hub.tiles()])
 
 
 @app.get("/api/hub/{item_id}/detail")
@@ -1000,9 +1032,96 @@ async def api_icon(name: str):
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=604800"})
 
 
+# ---------- apps that also switch on a TV feature (Plex rows, cameras, Requests, Live TV, UPS) ----------
+#
+# On the settings page these are added like any Homelab app. Behind the scenes the TV still reads
+# its plex: / frigate: / seerr: / jellyfin: / tunarr: / ups: sections, so saving such a tile also
+# writes its section (and its key to secrets.yaml). The first tile of each kind drives the feature.
+
+def _driver(feature: str, items: list) -> dict | None:
+    return next((i for i in items if hub_catalog.FEATURE_OF.get(i["app"]) == feature), None)
+
+
+def _num(v, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(str(v).strip())))
+    except ValueError:
+        return default
+
+
+def _sync_feature(feature: str):
+    """Write the TV feature's section from the tile that drives it (or switch it off if none does)."""
+    it = _driver(feature, hub.items())
+    if not it:
+        if switched_on(load_config(), feature):
+            settings.save({feature: {"enabled": False}})
+        return
+    url = it["url"].rstrip("/")
+    key = hub.secret(it["id"], "api_key")
+    ch: dict = {}
+    if feature in ("plex", "seerr", "tunarr"):
+        ch[feature] = {"enabled": True, "url": url}
+    elif feature == "jellyfin":
+        ch[feature] = {"enabled": True, "url": url, "user": str(it.get("user") or "").strip()}
+    elif feature == "frigate":
+        cams = [x.strip() for x in str(it.get("cameras") or "").split(",") if x.strip()]
+        ch["frigate"] = {"enabled": True, "url": url, "standby_stream": str(it.get("standby_stream") or "birdseye").strip(),
+                         "cameras": cams}
+        ch["alerts"] = {"enabled": it.get("alerts", True) is not False, "require_zone": bool(it.get("require_zone")),
+                        "cooldown_seconds": _num(it.get("cooldown_seconds"), 120, 10, 3600)}
+        ch["general"] = {"idle_minutes": _num(it.get("idle_minutes"), 10, 1, 240)}
+    elif feature == "ups":
+        host, port = hub._host_port(it["url"])
+        ch["ups"] = {"enabled": True, "host": host, "port": port or 3493, "name": str(it.get("ups_name") or "").strip()}
+    if key and feature in settings.SECRETS:
+        ch["secrets"] = {feature: key}
+    settings.save(ch)
+
+
+def _adopt_features():
+    """Older setups had separate Plex / Cameras / Seerr / Jellyfin / Live TV / UPS cards. If one is set up
+    but there's no Homelab app for it yet, add one (without a tile) so it shows in Homelab apps."""
+    c = load_config()
+    items = hub.items(c)
+    sec = lambda n: settings.section(c, n) or {}
+    for feature, app_id in (("plex", "plex"), ("jellyfin", "jellyfin"), ("seerr", "seerr"), ("tunarr", "tunarr"),
+                            ("frigate", "frigate"), ("ups", "nut")):
+        if not switched_on(c, feature) or _driver(feature, items):
+            continue
+        s_ = sec(feature)
+        if feature == "ups":
+            if not s_.get("host"):
+                continue
+            url = f"http://{s_['host']}:{s_.get('port') or 3493}"
+        else:
+            url = str(s_.get("url") or "").strip()
+            if not url:
+                continue
+        item = {"id": hub.new_id(), "app": app_id, "name": hub_catalog.BY_ID[app_id].name, "url": url,
+                "home": False, "tile": False}
+        if feature == "jellyfin":
+            item["user"] = str(s_.get("user") or "")
+        if feature == "ups":
+            item["ups_name"] = str(s_.get("name") or "")
+        if feature == "frigate":
+            al = c.get("alerts") or {}
+            item.update({"idle_minutes": str(c.get("idle_minutes", 10)),
+                         "standby_stream": str(s_.get("standby_stream") or "birdseye"),
+                         "cameras": ", ".join(s_.get("cameras") or []),
+                         "alerts": al.get("enabled", True) is not False,
+                         "cooldown_seconds": str(al.get("cooldown_seconds", 120)),
+                         "require_zone": bool(al.get("require_zone", False))})
+        key = settings.secret(feature) if feature in settings.SECRETS else ""
+        hub.save_item(item, {"api_key": key} if key else {})
+
+
 @app.get("/api/setup/hub")
 async def api_setup_hub(request: Request):
     _check_pin(request)
+    try:
+        await asyncio.to_thread(_adopt_features)
+    except OSError:
+        pass
     out = []
     for it in hub.items():
         keys = {k: bool(hub.secret(it["id"], k)) for k in hub.secret_fields(it["app"])}
@@ -1028,7 +1147,7 @@ def _hub_from_body(b: dict) -> tuple[dict, dict]:
         if f.kind == "password":
             sec[f.key] = _clean_key(b.get(f.key))
         elif f.kind == "checkbox":
-            item[f.key] = bool(b.get(f.key))
+            item[f.key] = bool(b.get(f.key, f.default))
         else:
             item[f.key] = str(b.get(f.key) or "").strip()
     return item, sec
@@ -1038,10 +1157,14 @@ def _hub_from_body(b: dict) -> tuple[dict, dict]:
 async def api_setup_hub_save(request: Request):
     _check_pin(request)
     item, sec = _hub_from_body(await request.json())
+    feature = hub_catalog.FEATURE_OF.get(item["app"])
     try:
         await asyncio.to_thread(hub.save_item, item, sec)
+        if feature:
+            await asyncio.to_thread(_sync_feature, feature)
     except OSError as e:
         raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
+    _cache.clear()
     _cache.pop(f"hub:{item['id']}", None)
     _cache.pop(f"hubd:{item['id']}", None)
     return {"ok": True, "id": item["id"]}
@@ -1068,13 +1191,21 @@ async def api_setup_hub_move(item_id: str, request: Request):
     _check_pin(request)
     step = -1 if (await request.json()).get("dir") == "up" else 1
     await asyncio.to_thread(hub.move_item, item_id, step)
+    it = hub.find(item_id)
+    if it and hub_catalog.FEATURE_OF.get(it["app"]):
+        await asyncio.to_thread(_sync_feature, hub_catalog.FEATURE_OF[it["app"]])
     return {"ok": True}
 
 
 @app.delete("/api/setup/hub/{item_id}")
 async def api_setup_hub_delete(item_id: str, request: Request):
     _check_pin(request)
+    it = hub.find(item_id)
     await asyncio.to_thread(hub.delete_item, item_id)
+    feature = hub_catalog.FEATURE_OF.get(it["app"]) if it else None
+    if feature:
+        await asyncio.to_thread(_sync_feature, feature)   # the next tile of that kind takes over, or it's off
+        _cache.clear()
     return {"ok": True}
 
 

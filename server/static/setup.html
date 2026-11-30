@@ -131,9 +131,8 @@
 <body>
 <div class="wrap">
   <h1>RambleBase settings</h1>
-  <p class="lead">Switch on the apps you have, fill in their addresses, press <b>Test</b>, then <b>Save</b>.
-    Anything switched off disappears from the TV. The TV picks up a change within 5 minutes.
-    These settings live in <code>config/ramblebase.yaml</code>, so you can also edit them with nano.</p>
+  <p class="lead">Pick a TV at the top to set up what it shows. Add your apps under <b>Homelab apps</b>:
+    fill in the address, press <b>Test</b>, then <b>Save</b>. The TV picks up a change within 5 minutes.</p>
 
   <div id="pinbox" class="card" hidden>
     <div class="head"><h2>Enter the setup PIN<small>Set as SETUP_PIN in the server's .env file.</small></h2></div>
@@ -256,12 +255,14 @@
     </div>
   </div>
 
-  <h2 class="sharedtitle">Shared by all TVs<small>Connections and Homelab tiles are set up once here. Each TV's
-    "Home screen rows" card decides whether it shows them.</small></h2>
+  <h2 class="sharedtitle">Shared by all TVs<small>Your apps and the weather are set up once here. Each TV's
+    "Home screen rows" card decides what it shows.</small></h2>
 
   <!-- HOMELAB APPS (Heimdall-style tiles) -->
   <div class="card" id="hubcard">
-    <div class="head"><h2>Homelab apps<small>Your apps as tiles on the TV's Homelab screen, like Heimdall. Proxmox and TrueNAS also show live numbers.</small></h2>
+    <div class="head"><h2>Homelab apps<small>Your apps as tiles on the TV's Homelab screen, like Heimdall, many with live numbers.
+      Adding Plex, Jellyfin, Seerr, Frigate, Tunarr or a UPS (NUT) also switches on what it does on the TV:
+      media rows, Requests, the camera view, Live TV, the UPS line.</small></h2>
       <span class="chip" id="hub-count"></span></div>
     <div class="body">
       <div id="hub-list"></div>
@@ -313,88 +314,8 @@
     </div><div class="msg"></div></div>
   </div>
 
-  <!-- CAMERAS -->
-  <div class="card" data-sec="frigate">
-    <div class="head"><h2>Cameras (Frigate)<small>Live camera view when the TV is idle, and pop-ups when a person shows up.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Cameras on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: standby shows a drifting clock instead of cameras, and there are no person pop-ups.</p><div class="fields">
-      <p class="help">Frigate's web address, usually port 5000. For live video, turn on <code>birdseye: restream: true</code> in Frigate; without it the TV shows snapshots.</p>
-      <label for="f-url">Frigate address</label><input id="f-url" type="text" placeholder="http://192.168.1.60:5000">
-      <label for="f-stream">Standby stream</label><input id="f-stream" type="text" placeholder="birdseye">
-      <label for="f-cams">Cameras for the snapshot view (Test fills these in)</label><input id="f-cams" type="text" placeholder="front_door, driveway">
-      <label class="check"><input type="checkbox" id="f-alerts"> Pop up a snapshot over any app when a person is seen</label>
-      <label class="check"><input type="checkbox" id="f-zone"> Only when they walk into a Frigate zone (fewer false alarms)</label>
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
-  <!-- SEERR -->
-  <div class="card" data-sec="seerr">
-    <div class="head"><h2>Requests (Seerr / Overseerr / Jellyseerr)<small>The family can search for a movie or show and request it from the TV.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Requests on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: the Request tile is hidden.</p><div class="fields">
-      <p class="help">Seerr's web address, usually port 5055. The API key is in Seerr under Settings &rarr; General.</p>
-      <label for="s-url">Seerr address</label><input id="s-url" type="text" placeholder="http://192.168.1.58:5055">
-      <label for="s-key">API key</label><input id="s-key" type="password" autocomplete="off">
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
-  <!-- PLEX -->
-  <div class="card" data-sec="plex">
-    <div class="head"><h2>Plex rows<small>Continue Watching and Recently Added on the home screen.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Plex on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: no Plex rows. The Plex app tile still works.</p><div class="fields">
-      <p class="help">Plex's address, usually port 32400. To find your token: open Plex in a browser, open any movie,
-        click &hellip; &rarr; Get Info &rarr; View XML, and copy the address from the address bar. You can paste the whole address: RambleBase picks out the token.</p>
-      <label for="p-url">Plex address</label><input id="p-url" type="text" placeholder="http://192.168.1.55:32400">
-      <label for="p-key">Plex token</label><input id="p-key" type="password" autocomplete="off">
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
-  <!-- JELLYFIN -->
-  <div class="card" data-sec="jellyfin">
-    <div class="head"><h2>Jellyfin rows<small>Continue Watching and Recently Added from Jellyfin on the home screen.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Jellyfin on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: no Jellyfin rows. A Jellyfin app tile still works if it's in your apps list.</p><div class="fields">
-      <p class="help">Jellyfin's address, usually port 8096. Make an API key in Jellyfin under
-        Dashboard &rarr; API Keys &rarr; +. Choosing a poster on the TV opens the Jellyfin app.</p>
-      <label for="j-url">Jellyfin address</label><input id="j-url" type="text" placeholder="http://192.168.1.50:8096">
-      <label for="j-key">API key</label><input id="j-key" type="password" autocomplete="off">
-      <label for="j-user">Whose rows to show (Jellyfin username, blank = the first admin)</label><input id="j-user" type="text">
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
-  <!-- TUNARR -->
-  <div class="card" data-sec="tunarr">
-    <div class="head"><h2>Live TV (Tunarr)<small>Your own 24/7 channels with a TV guide.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="Live TV on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: no Live TV row or guide.</p><div class="fields">
-      <p class="help">Tunarr's web address, usually port 8000.</p>
-      <label for="t-url">Tunarr address</label><input id="t-url" type="text" placeholder="http://192.168.1.58:8000">
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
-  <!-- UPS -->
-  <div class="card" data-sec="ups">
-    <div class="head"><h2>Battery backup (NUT)<small>UPS charge on the home screen, and a pop-up when the power goes out.</small></h2>
-      <span class="chip"></span><label class="switch"><input type="checkbox" class="on" aria-label="UPS on"><span></span></label></div>
-    <div class="body"><p class="offnote">Off: no UPS line and no power alerts.</p><div class="fields">
-      <p class="help">The computer running NUT (often a Raspberry Pi). Port 3493 unless you changed it. Leave the UPS name blank to use the first one found.</p>
-      <div class="grid2">
-        <div><label for="u-host">NUT address (no http://)</label><input id="u-host" type="text" placeholder="192.168.1.4"></div>
-        <div><label for="u-port">Port</label><input id="u-port" type="number" placeholder="3493"></div>
-      </div>
-      <label for="u-name">UPS name (optional)</label><input id="u-name" type="text">
-      <div class="buttons"><button class="test">Test</button><button class="primary save">Save</button></div>
-    </div><div class="msg"></div></div>
-  </div>
-
-  <footer>Your streaming app tiles (Netflix, Disney+ and so on) are set in the <code>apps:</code> list in
-    <code>config/ramblebase.yaml</code>. Apps that aren't installed on a stick are hidden automatically.</footer>
+  <footer>Everything here is saved in <code>config/ramblebase.yaml</code> (keys and passwords in
+    <code>config/secrets.yaml</code>), so you can also edit it with nano.</footer>
   </div>
 </div>
 <script src="/static/theme.js"></script>

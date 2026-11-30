@@ -508,7 +508,7 @@
       if (r && !r.enabled) { hidePlexRows(); return; }
       if (!r) return;
       var sig = JSON.stringify([r.continue.map(function (i) { return i.uri + i.progress; }),
-                                r.recent.map(function (i) { return i.uri; })]);
+                                r.recent.map(function (i) { return i.uri; }), on('plex_continue'), on('plex_recent')]);
       if (sig === plexSig) return;   // nothing changed: keep the remote's focus where it is
       plexSig = sig;
       [['continue', r.continue, true], ['recent-plex', r.recent, false]].forEach(function (x) {
@@ -517,7 +517,8 @@
         var had = row.contains(document.activeElement);
         row.innerHTML = '';
         x[1].forEach(function (item) { row.appendChild(plexTile(item, x[2])); });
-        var has = x[1].length > 0;
+        // Each TV picks Continue Watching and/or Recently Added (Home screen rows card).
+        var has = x[1].length > 0 && on(x[2] ? 'plex_continue' : 'plex_recent');
         row.classList.toggle('hidden', !has);
         title.classList.toggle('hidden', !has);
         if (had) focusFirst(row.querySelector('.f'));
@@ -712,7 +713,7 @@
       if (r && !r.enabled) { hideJellyfinRows(); return; }
       if (!r) return;
       var sig = JSON.stringify([r.continue.map(function (i) { return i.id + i.progress; }),
-                                r.recent.map(function (i) { return i.id; })]);
+                                r.recent.map(function (i) { return i.id; }), on('jf_continue'), on('jf_recent')]);
       if (sig === jfSig) return;   // nothing changed: keep the remote's focus where it is
       jfSig = sig;
       [['jf-continue', r.continue, true], ['jf-recent', r.recent, false]].forEach(function (x) {
@@ -720,7 +721,7 @@
         var had = row.contains(document.activeElement);
         row.innerHTML = '';
         x[1].forEach(function (item) { row.appendChild(plexTile(item, x[2], openJellyfin)); });
-        var has = x[1].length > 0;
+        var has = x[1].length > 0 && on(x[2] ? 'jf_continue' : 'jf_recent');
         row.classList.toggle('hidden', !has);
         title.classList.toggle('hidden', !has);
         if (had) focusFirst(row.querySelector('.f'));

@@ -114,9 +114,13 @@ docker compose up -d --build && docker compose logs --tail 20 ramblebase
 
 Open `http://SERVER-IP:8088/setup` in a browser on your PC or phone.
 
-- Flip on each app you have, type its address, press **Test**, then **Save**.
+- Under **Homelab apps** press **+ Add an app** for each app you have, type its address, press **Test**, then **Save**.
+  Adding **Plex** or **Jellyfin** turns on their media rows, **Seerr** the Requests tile, **Frigate** the camera view
+  and person pop-ups, **Tunarr** Live TV, and **UPS (NUT)** the battery line and power alerts. Their extra settings
+  (standby minutes, cameras, pop-ups...) are in the same form. Untick **Also show it as a tile** if you only want
+  the TV feature.
 - Weather: type your town, press **Find**, pick it, **Save**.
-- Anything left off simply doesn't appear on the TV.
+- Anything you don't add simply doesn't appear on the TV.
 
 Check the home screen in a browser: `http://SERVER-IP:8088`
 

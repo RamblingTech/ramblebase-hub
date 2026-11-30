@@ -19,10 +19,14 @@ import settings
 from settings import CONFIG_PATH, load_config
 
 # Rows on the home screen that can be switched off per TV.
-ROWS = ("homelab", "plex", "jellyfin", "livetv", "requests", "cameras")
-ROW_NAMES = {"homelab": "Homelab (tiles, quick view, UPS and homelab alerts)", "plex": "Plex rows",
-             "jellyfin": "Jellyfin rows", "livetv": "Live TV", "requests": "Requests (Seerr)",
+ROWS = ("homelab", "plex_continue", "plex_recent", "jf_continue", "jf_recent", "livetv", "requests", "cameras")
+ROW_NAMES = {"homelab": "Homelab (tiles, quick view, UPS and homelab alerts)",
+             "plex_continue": "Plex: Continue Watching", "plex_recent": "Plex: Recently Added",
+             "jf_continue": "Jellyfin: Continue Watching", "jf_recent": "Jellyfin: Recently Added",
+             "livetv": "Live TV", "requests": "Requests tile (Seerr)",
              "cameras": "Cameras (standby view and person pop-ups)"}
+# Older files had one "plex" / "jellyfin" switch for both rows.
+OLD_ROWS = {"plex": ("plex_continue", "plex_recent"), "jellyfin": ("jf_continue", "jf_recent")}
 # The groups on the home screen, top to bottom by default. Each TV (and main) can reorder them.
 SECTIONS = {"watch": "Watch (your apps)", "homelab": "Homelab quick view",
             "plex_continue": "Continue Watching · Plex", "jf_continue": "Continue Watching · Jellyfin",
@@ -37,9 +41,10 @@ def clean_order(v) -> list:
     return out + [k for k in SECTIONS if k not in out]
 
 
-# Which home screen row each TV feature belongs to.
-FEATURE_ROW = {"hub": "homelab", "ups": "homelab", "plex": "plex", "jellyfin": "jellyfin",
-               "livetv": "livetv", "requests": "requests", "cameras": "cameras"}
+# Which home screen rows each TV feature belongs to (on if any of them is on).
+FEATURE_ROW = {"hub": ("homelab",), "ups": ("homelab",), "plex": ("plex_continue", "plex_recent"),
+               "jellyfin": ("jf_continue", "jf_recent"), "livetv": ("livetv",), "requests": ("requests",),
+               "cameras": ("cameras",)}
 
 # What the server knows about each stick: name, address, when it was last seen, installed apps.
 REGISTRY_PATH = CONFIG_PATH.parent / "sticks.json"
@@ -89,18 +94,20 @@ def entries(c: dict) -> dict:
     return {str(k): v for k, v in t.items() if isinstance(v, dict)} if isinstance(t, dict) else {}
 
 
-def blank(name: str) -> dict:
+def blank(name: str, idle: int = 10) -> dict:
     """A new stick: clock and weather only, nothing else switched on yet."""
     return {"name": name, "rows": {r: False for r in ROWS}, "apps": [], "screen_edges": 0,
-            "standby": True, "idle_minutes": 10,
+            "standby": True, "idle_minutes": idle,
             "quiet_hours": {"enabled": True, "start": "23:00", "end": "06:00"}}
 
 
 def ensure(stick: str, device_name: str):
     """First time we hear from this stick: give it its own (blank) entry in ramblebase.yaml."""
-    if stick in entries(load_config()):
+    c = load_config()
+    if stick in entries(c):
         return
-    settings.save_tv(stick, blank(device_name or ("Fire TV " + stick[-4:])))
+    # Standby delay starts at the one set in Frigate's settings (Homelab apps), if any.
+    settings.save_tv(stick, blank(device_name or ("Fire TV " + stick[-4:]), int(c.get("idle_minutes", 10) or 10)))
 
 
 def _hhmm(v, default: str) -> str:
@@ -127,7 +134,11 @@ def effective(c: dict, stick: str = "") -> dict:
                 "screen_edges": c.get("screen_edges", 0), "standby": True,
                 "idle_minutes": c.get("idle_minutes", 10), "quiet_hours": main_quiet,
                 "theme": settings.theme(c), "theme_custom": True}
-    rows = tv.get("rows") if isinstance(tv.get("rows"), dict) else {}
+    rows = dict(tv.get("rows")) if isinstance(tv.get("rows"), dict) else {}
+    for old, new in OLD_ROWS.items():
+        if old in rows:
+            for n in new:
+                rows.setdefault(n, rows[old])
     t = tv.get("theme") if isinstance(tv.get("theme"), dict) else None
     custom = bool(t and COLOR.match(str(t.get("accent", ""))) and COLOR.match(str(t.get("background", ""))))
     return {"id": stick, "name": str(tv.get("name") or "Fire TV"),
@@ -140,9 +151,16 @@ def effective(c: dict, stick: str = "") -> dict:
 
 
 def features(on: dict, eff: dict) -> dict:
-    """A feature shows on this TV only if it's set up (shared) AND its row is on for this TV."""
-    return {k: bool(v) and eff["rows"].get(FEATURE_ROW[k], True) if k in FEATURE_ROW else bool(v)
-            for k, v in on.items()}
+    """A feature shows on this TV only if it's set up (shared) AND its row is on for this TV.
+    Plex and Jellyfin also say which of their two rows to show."""
+    rows = eff["rows"]
+    out = {k: bool(v) and any(rows.get(r, True) for r in FEATURE_ROW[k]) if k in FEATURE_ROW else bool(v)
+           for k, v in on.items()}
+    for k in ("plex_continue", "plex_recent"):
+        out[k] = bool(on.get("plex")) and rows.get(k, True)
+    for k in ("jf_continue", "jf_recent"):
+        out[k] = bool(on.get("jellyfin")) and rows.get(k, True)
+    return out
 
 
 def listing(c: dict) -> list:

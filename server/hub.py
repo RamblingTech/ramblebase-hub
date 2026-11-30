@@ -38,6 +38,11 @@ def items(c: dict | None = None) -> list[dict]:
     return out
 
 
+def tiles(c: dict | None = None) -> list[dict]:
+    """The ones shown on the Homelab screen (Plex, Frigate... can be added for their TV feature only)."""
+    return [i for i in items(c) if i.get("tile", True) is not False]
+
+
 def find(item_id: str) -> dict | None:
     return next((i for i in items() if i["id"] == item_id), None)
 
