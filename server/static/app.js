@@ -1012,7 +1012,7 @@
   /* ---------------- background photos ---------------- */
   var bgList = [], bgIdx = -1, bgFront = 'a';
   function loadBackgrounds() {
-    getJSON('/api/backgrounds').then(function (list) {
+    getJSON('/api/backgrounds' + STICK).then(function (list) {
       bgList = list || [];
       if (bgList.length && bgIdx < 0) nextBackground();
       if (!bgList.length) { $('#bg-a').classList.remove('show'); $('#bg-b').classList.remove('show'); }
@@ -1039,7 +1039,7 @@
   }
   // Every 5 minutes: check for photos added or deleted on the settings page, then show the next one.
   setInterval(function () {
-    getJSON('/api/backgrounds').then(function (list) {
+    getJSON('/api/backgrounds' + STICK).then(function (list) {
       bgList = list || [];
       if (!bgList.length) { bgIdx = -1; $('#bg-a').classList.remove('show'); $('#bg-b').classList.remove('show'); }
       else nextBackground();

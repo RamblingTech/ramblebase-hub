@@ -120,7 +120,8 @@ Open `http://SERVER-IP:8088/setup` in a browser on your PC or phone.
   (standby minutes, cameras, pop-ups...) are in the same form. Untick **Also show it as a tile** if you only want
   the TV feature.
 - Weather: type your town, press **Find**, pick it, **Save**.
-- Background photos: press **+ Add photos** (or drag them onto the box). Any size; they're cropped to fit.
+- Background photos: pick a TV at the top, then **+ Add photos** (or drag them onto the box). Each TV has its own
+  photos (saved in `backgrounds/tv-<its ID>/`). Any size; they're cropped to fit.
 - Anything you don't add simply doesn't appear on the TV.
 
 Check the home screen in a browser: `http://SERVER-IP:8088`

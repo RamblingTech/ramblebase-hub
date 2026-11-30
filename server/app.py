@@ -5,6 +5,7 @@ import binascii
 import collections
 import os
 import re
+import shutil
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -920,17 +921,39 @@ async def plex_img(path: str):
 
 # ---------- Background photos ----------
 
+# Each TV has its own photos, in backgrounds/tv-<its ID>/. Everything else in backgrounds/ (subfolders too,
+# e.g. a whole folder copied over with scp -r) is the main set, shown in a computer's browser.
+
 def _bg_files() -> list[Path]:
+    """Every photo, any TV's or main."""
     if not BG_DIR.is_dir():
         return []
-    # Subfolders are fine too (e.g. a whole folder copied over with scp -r).
     return sorted(p for p in BG_DIR.rglob("*") if p.is_file() and p.suffix.lower() in BG_EXTS
                   and not any(part.startswith(".") for part in p.relative_to(BG_DIR).parts))
 
 
+def _bg_folder(tid: str) -> Path:
+    return BG_DIR / f"tv-{tid}" if tid else BG_DIR
+
+
+def _bg_for(tid: str) -> list[str]:
+    """One TV's photos (or main's), as names relative to the backgrounds folder."""
+    out = []
+    for p in _bg_files():
+        rel = p.relative_to(BG_DIR)
+        first = rel.parts[0] if len(rel.parts) > 1 else ""
+        if (tid and first == f"tv-{tid}") or (not tid and not first.startswith("tv-")):
+            out.append(rel.as_posix())
+    return out
+
+
 @app.get("/api/backgrounds")
-async def api_backgrounds():
-    return [p.relative_to(BG_DIR).as_posix() for p in _bg_files()]
+async def api_backgrounds(stick: str = "", tv: str = ""):
+    """?stick= from a TV, ?tv= from the settings page; neither = main."""
+    sid = tvs.clean_id(stick or tv)
+    if sid and sid not in tvs.entries(load_config()):
+        sid = ""
+    return _bg_for(sid)
 
 
 _bg_cache: dict = {}
@@ -970,28 +993,29 @@ async def background(name: str, w: int = 1920):
 
 # Adding and removing photos from the settings page (no command line needed).
 
-def _bg_name(name: str) -> str:
+def _bg_name(name: str, folder: Path) -> str:
     stem, dot, ext = Path(name).name.rpartition(".")
     stem = re.sub(r"[^A-Za-z0-9 _-]+", "", stem if dot else ext).strip()[:60] or "photo"
     ext = ("." + ext.lower()) if dot else ""
     if ext not in BG_EXTS:
         raise HTTPException(400, "Use a JPG, PNG or WebP picture. (iPhone HEIC photos: export them as JPG first.)")
     out, n = stem + ext, 2
-    while (BG_DIR / out).exists():
+    while (folder / out).exists():
         out, n = f"{stem}-{n}{ext}", n + 1
     return out
 
 
 @app.post("/api/setup/backgrounds")
 async def api_bg_upload(request: Request, name: str = ""):
-    """One photo, sent as the request body (the settings page sends each file you pick)."""
+    """One photo for the TV picked on the settings page (?tv=), sent as the request body."""
     _check_pin(request)
+    folder = _bg_folder(_tv_arg(request))
     data = await request.body()
     if not data:
         raise HTTPException(400, "That file was empty")
     if len(data) > 30_000_000:
         raise HTTPException(400, "That picture is over 30 MB. Use a smaller one.")
-    fname = _bg_name(name)
+    fname = _bg_name(name, folder)
 
     def check():
         from io import BytesIO
@@ -1003,11 +1027,14 @@ async def api_bg_upload(request: Request, name: str = ""):
     except Exception:
         raise HTTPException(400, f"{name or 'That file'} isn't a picture RambleBase can read.")
     try:
-        BG_DIR.mkdir(parents=True, exist_ok=True)
-        (BG_DIR / fname).write_bytes(data)
+        new_folder = not folder.exists()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / fname).write_bytes(data)
         try:
-            st = BG_DIR.stat()
-            os.chown(BG_DIR / fname, st.st_uid, st.st_gid)   # keep it owned like the folder
+            st = BG_DIR.stat()                               # keep them owned like the backgrounds folder
+            os.chown(folder / fname, st.st_uid, st.st_gid)
+            if new_folder:
+                os.chown(folder, st.st_uid, st.st_gid)
         except OSError:
             pass
     except OSError as e:
@@ -1016,7 +1043,7 @@ async def api_bg_upload(request: Request, name: str = ""):
                                      "./backgrounds:/backgrounds:ro to ./backgrounds:/backgrounds, then run "
                                      "docker compose up -d")
         raise HTTPException(500, f"Couldn't save it ({e.strerror}).")
-    return {"ok": True, "name": fname}
+    return {"ok": True, "name": (folder / fname).relative_to(BG_DIR).as_posix()}
 
 
 @app.delete("/api/setup/backgrounds/{name:path}")
@@ -1445,6 +1472,7 @@ async def api_setup_tv_delete(tv_id: str, request: Request):
     data = tvs.registry()
     data.pop(tid, None)
     tvs.save_registry(data)
+    shutil.rmtree(_bg_folder(tid), ignore_errors=True)   # its background photos go too
     return {"ok": True}
 
 

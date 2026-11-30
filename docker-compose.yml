@@ -11,7 +11,8 @@ services:
       # Writable so the settings page (http://<server>:8088/setup) can save changes.
       - ./config:/config
       - ./apk:/apk:ro
-      # Home screen background photos (jpg/png/webp). Add them on the settings page, or copy them in here.
+      # Home screen background photos (jpg/png/webp), added on the settings page. Each TV has its own
+      # tv-<ID> folder; photos straight in here are what a computer's browser shows.
       - ./backgrounds:/backgrounds
 
   # One-off job that builds the Fire Stick app. Run with:

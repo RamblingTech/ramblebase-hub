@@ -229,6 +229,7 @@
     document.querySelectorAll('.card .msg').forEach(function (m) { m.textContent = ''; m.className = 'msg'; });
     load();
     loadApps();
+    loadBgs();
   }
   $('#tv-pick').addEventListener('change', function () { switchTv($('#tv-pick').value); });
   function rename() {
@@ -802,7 +803,7 @@
 
   /* ---------- Background photos ---------- */
   function loadBgs() {
-    return api('GET', '/api/backgrounds').then(function (list) {
+    return api('GET', '/api/backgrounds' + tq()).then(function (list) {
       var box = $('#bg-list');
       box.innerHTML = '';
       $('#bg-empty').hidden = list.length > 0;
@@ -832,7 +833,7 @@
     files.reduce(function (p, f) {
       return p.then(function () {
         hubMsg('#bg-msg', 'Adding ' + (done + 1) + ' of ' + files.length + '…', 'note');
-        return fetch('/api/setup/backgrounds?name=' + encodeURIComponent(f.name), {
+        return fetch('/api/setup/backgrounds?name=' + encodeURIComponent(f.name) + (tvId ? '&tv=' + encodeURIComponent(tvId) : ''), {
           method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Setup-Pin': pin() }, body: f
         }).then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (b) {
@@ -843,7 +844,7 @@
       });
     }, Promise.resolve()).then(function () {
       hubMsg('#bg-msg', failed.length ? (done ? done + ' added. ' : '') + failed.join(' ')
-        : done + ' photo' + (done === 1 ? '' : 's') + ' added. The TV shows them from its next change (every 5 minutes).',
+        : done + ' photo' + (done === 1 ? '' : 's') + ' added. ' + (tvId ? 'This TV' : 'A browser') + ' shows them from its next change (every 5 minutes).',
         !failed.length);
       $('#bg-file').value = '';
       loadBgs();
