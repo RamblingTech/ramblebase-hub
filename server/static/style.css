@@ -302,3 +302,8 @@ body:not(.on-home) .bg-layer { display: none; }
   font-weight: 600; background: linear-gradient(transparent, rgba(0,0,0,.85)); z-index: 1; }
 body:not(.on-home) .preview { display: none; }
 .preview .pv-hint { float: right; font-size: 18px; font-weight: 400; color: #ddd; }
+
+/* Browser showing a TV's screen (/?tv=ID): a label at the bottom, click it to go back */
+.tv-badge { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; padding: 12px 26px;
+  border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 24px; font-weight: 600;
+  text-decoration: none; box-shadow: 0 8px 24px rgba(0,0,0,.5); }

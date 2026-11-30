@@ -65,10 +65,13 @@ async def cached(key: str, ttl: float, fn, fail_ttl: float = 30):
 # ---------- config for the TV ----------
 
 @app.get("/api/config")
-async def api_config(request: Request, stick: str = "", name: str = ""):
+async def api_config(request: Request, stick: str = "", name: str = "", preview: int = 0):
     # A stick sends its ID (and Fire TV name) so it gets its own settings. See tvs.py.
+    # preview=1: a computer's browser showing what that TV looks like (the TV isn't registered or touched).
     sid = tvs.clean_id(stick)
-    if sid:
+    if sid and preview:
+        sid = sid if sid in tvs.entries(load_config()) else ""
+    elif sid:
         tvs.seen(sid, name.strip(), request.client.host if request.client else "")
         try:
             await asyncio.to_thread(tvs.ensure, sid, name.strip()[:60])

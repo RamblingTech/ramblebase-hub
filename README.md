@@ -191,6 +191,8 @@ Every Fire Stick gets its own settings. Put all their IPs in `STICKS=` (comma-se
 - Each stick is known by Android's device ID, so it keeps its settings even if its IP changes.
   Rename it or **Forget this TV** from the same bar. They're saved under `tvs:` in `config/ramblebase.yaml`.
 - **Computer / main** is what a computer's browser shows.
+- **See this TV's screen** (next to the TV's name) opens the home screen in your browser exactly as that TV
+  shows it: its rows, order, apps, colours and photos. Handy for setting up a TV from your desk.
 
 ---
 

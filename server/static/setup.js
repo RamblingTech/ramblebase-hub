@@ -142,6 +142,7 @@
     sel.value = v.tv.id;
     $('#tv-namebox').hidden = !v.tv.id;
     $('#tv-name').value = v.tv.id ? v.tv.name : '';
+    $('#tv-view').href = '/?tv=' + encodeURIComponent(v.tv.id);   // the home screen as that TV shows it
     $('#tv-help').textContent = v.tv.id
       ? 'The cards marked "' + v.tv.name + '" are just for this TV. Everything under "Shared by all TVs" is the same on every TV.'
       : (v.tvs.length ? 'Pick a TV to set it up. ' : 'No Fire Stick has connected yet. When one does, it appears here, starting blank. ') +

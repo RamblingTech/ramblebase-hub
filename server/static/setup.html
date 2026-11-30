@@ -66,6 +66,8 @@
     border: 1px solid var(--line); border-radius: 8px; }
   .tvbar .help { margin: 8px 0 0; }
   .tvname { display: flex; gap: 10px; margin-top: 10px; } .tvname input { flex: 1; }
+  .btnlink { display: inline-flex; align-items: center; border-radius: 8px; padding: 6px 12px; font-size: 14px;
+    border: 1px solid var(--green); color: var(--green); text-decoration: none; white-space: nowrap; }
   .tvtag { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--green); color: #06130c; font-weight: 600; white-space: nowrap; }
   .shared { font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
   .sharedtitle { margin: 34px 0 14px; font-size: 22px; }
@@ -165,6 +167,7 @@
     <div class="msg note" id="dirty-note" hidden></div>
     <div class="tvname" id="tv-namebox" hidden>
       <input id="tv-name" type="text" maxlength="40" aria-label="This TV's name">
+      <a class="small btnlink" id="tv-view" target="_blank">See this TV's screen</a>
       <button class="small x" id="tv-forget">Forget this TV</button>
     </div>
     <p class="help" id="tv-help"></p>

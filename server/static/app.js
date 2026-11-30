@@ -7,6 +7,9 @@
   // In a computer's browser (or an older stick app) it's empty and you get the main settings.
   var STICK = '';
   try { STICK = N && N.stickQuery ? '?' + N.stickQuery() : ''; } catch (e) {}
+  // In a browser, /?tv=ID shows exactly what that Fire TV looks like (its rows, apps, colours, photos).
+  var PREVIEW_TV = !N ? (new URLSearchParams(location.search).get('tv') || '') : '';
+  if (PREVIEW_TV) STICK = '?stick=' + encodeURIComponent(PREVIEW_TV) + '&preview=1';
   var cfg = null;
   var current = 'home';
   var standbyTemp = null;
@@ -209,16 +212,30 @@
     });
     // On the stick: a tile at the end that opens Amazon's Appstore. New apps you install there
     // are added to this row by themselves when you come back.
-    if (N && (N.openAppStore || N.launch)) {
+    if ((N && (N.openAppStore || N.launch)) || PREVIEW_TV) {
       var g = el('button', 'tile f get-apps');
       g.appendChild(el('span', 'tile-icon', '+'));
       g.appendChild(el('span', 'tile-label', 'Get apps'));
       g.addEventListener('click', function () {
+        if (!N) { toast('On the TV, this opens Amazon\'s Appstore'); return; }
         var ok = N.openAppStore ? N.openAppStore('') : N.launch('com.amazon.venezia');
         if (!ok) toast("Couldn't open the Appstore", true);
       });
       row.appendChild(g);
     }
+  }
+
+  // A small label so it's clear this browser is showing a TV's screen, not the desktop one.
+  function showPreviewBadge(tv) {
+    var b = $('#tv-badge');
+    if (!b) {
+      b = el('a', 'tv-badge');
+      b.id = 'tv-badge';
+      b.href = '/';
+      b.title = 'Back to the desktop dashboard';
+      document.body.appendChild(b);
+    }
+    b.textContent = tv && tv.id ? '📺 Showing ' + tv.name + '  ·  ✕' : 'That TV isn\'t set up any more  ·  ✕';
   }
 
   // Put the home screen groups in the order picked on the settings page (Home screen rows).
@@ -1279,6 +1296,7 @@
     return getJSON('/api/config' + STICK).then(function (c) {
       var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
       cfg = c;
+      if (PREVIEW_TV) showPreviewBadge(c.tv);
       if (window.RBTheme) RBTheme.apply(c.theme);   // your colours from Look and colours
       // Screen edges: older TVs zoom in and cut off the edges (overscan). Shrink the whole page to fit.
       var edge = Math.max(0, Math.min(10, +c.screen_edges || 0));
