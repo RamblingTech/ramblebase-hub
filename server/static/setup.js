@@ -40,6 +40,7 @@
     try { sessionStorage.setItem('rb-pin', $('#pin').value); } catch (e) {}
     load();
     loadHub();
+    loadApps();
   });
   $('#pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pin-go').click(); });
 
@@ -500,6 +501,89 @@
     hubMsg('#hf-msg', 'Not saved yet. Press Save when you\'re done.', 'note');
   });
 
+  /* ---------- Watch row (apps installed on the sticks) ---------- */
+  var appItems = [];
+  function loadApps() {
+    return api('GET', '/api/setup/apps').then(function (r) {
+      appItems = r.items;
+      var n = r.sticks.length;
+      $('#apps-note').textContent = n
+        ? 'Apps reported by ' + n + ' stick' + (n === 1 ? '' : 's') + '. Tick the ones to show; ↑ ↓ sets the order. ' +
+          'The web address is what opens when you click the tile on a computer.'
+        : 'No stick has reported its apps yet. Open RambleBase on a Fire Stick (stick app 1.9 or newer) and its ' +
+          'apps appear here. Until then you can still reorder and switch off what\'s already in the row.';
+      drawApps();
+    }).catch(function (e) { hubMsg('#apps-msg', e.message, false); });
+  }
+  function drawApps() {
+    var box = $('#apps-list');
+    box.innerHTML = '';
+    var shown = appItems.filter(function (a) { return a.shown; });
+    var hidden = appItems.filter(function (a) { return !a.shown; });
+    $('#apps-count').textContent = shown.length + ' shown';
+    $('#apps-count').className = 'chip' + (shown.length ? ' on' : '');
+    function row(a, i, list) {
+      var r = document.createElement('div');
+      r.className = 'app-row' + (a.shown ? '' : ' off');
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = a.shown;
+      cb.setAttribute('aria-label', 'Show ' + a.name);
+      cb.addEventListener('change', function () {
+        a.shown = cb.checked;
+        // Switched on: goes to the end of the row. Switched off: drops down to the others.
+        appItems.splice(appItems.indexOf(a), 1);
+        var lastShown = appItems.filter(function (x) { return x.shown; }).length;
+        appItems.splice(a.shown ? lastShown : appItems.length, 0, a);
+        appsDirty(); drawApps();
+      });
+      r.appendChild(cb);
+      var who = document.createElement('div');
+      var b = document.createElement('b'); b.textContent = a.name; who.appendChild(b);
+      var sm = document.createElement('small');
+      if (!a.installed_on.length) { sm.textContent = a.package + ' · not installed on any stick that has reported'; sm.className = 'warn'; }
+      else sm.textContent = a.package + (a.system ? ' · built in' : '');
+      who.appendChild(sm);
+      r.appendChild(who);
+      var web = document.createElement('input'); web.type = 'text'; web.value = a.web || '';
+      web.placeholder = a.auto_web || 'No website (optional)';
+      web.title = 'Opens when you click the tile in a computer\'s browser';
+      web.addEventListener('input', function () { a.web = web.value; appsDirty(); });
+      r.appendChild(web);
+      [['↑', -1], ['↓', 1]].forEach(function (x) {
+        var btn = document.createElement('button'); btn.className = 'small'; btn.textContent = x[0];
+        btn.disabled = !a.shown || (x[1] < 0 ? i === 0 : i === list.length - 1);
+        btn.addEventListener('click', function () {
+          var at = appItems.indexOf(a), to = at + x[1];
+          appItems.splice(at, 1); appItems.splice(to, 0, a);
+          appsDirty(); drawApps();
+        });
+        r.appendChild(btn);
+      });
+      box.appendChild(r);
+    }
+    shown.forEach(function (a, i) { row(a, i, shown); });
+    if (hidden.length) {
+      var sep = document.createElement('div'); sep.className = 'app-sep'; sep.textContent = 'Not on the home screen';
+      box.appendChild(sep);
+      hidden.forEach(function (a, i) { row(a, i, hidden); });
+    }
+  }
+  function appsDirty() {
+    $('#appscard').dataset.dirty = '1';
+    hubMsg('#apps-msg', 'Not saved yet. Press Save when you\'re done.', 'note');
+  }
+  $('#apps-save').addEventListener('click', function () {
+    var b = $('#apps-save'); b.disabled = true;
+    var apps = appItems.filter(function (a) { return a.shown; })
+      .map(function (a) { return { name: a.name, package: a.package, web: (a.web || '').trim() }; });
+    api('POST', '/api/setup/apps', { apps: apps }).then(function () {
+      delete $('#appscard').dataset.dirty;
+      hubMsg('#apps-msg', 'Saved. The TV shows the new Watch row within about 2 minutes.', true);
+      return loadApps();
+    }).catch(function (e) { hubMsg('#apps-msg', e.message, false); })
+      .then(function () { b.disabled = false; });
+  });
+
   load();
   loadHub();
+  loadApps();
 })();

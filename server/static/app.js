@@ -148,8 +148,10 @@
         b.appendChild(el('span', 'tile-label', a.name));
       }
       b.addEventListener('click', function () {
+        // On the Fire Stick: open the app. In a computer's browser: open its website instead.
         if (N && N.launch) { if (!N.launch(a.package)) toast(a.name + " couldn't be opened", true); }
-        else toast('Would open ' + a.name);
+        else if (a.web) window.open(a.web, '_blank');
+        else toast(a.name + ' has no website to open. Add a web address for it on the settings page.');
       });
       row.appendChild(b);
     });
@@ -962,6 +964,17 @@
   setInterval(loadBackgrounds, 600000);
 
   /* ---------------- start up ---------------- */
+  // Tell the server which apps are installed on this stick, so the settings page can offer them
+  // for the Watch row. (Needs stick app 1.9 or newer; older ones just skip this.)
+  function reportApps() {
+    if (!N || !N.listApps) return;
+    try {
+      fetch('/api/sticks/apps', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ apps: JSON.parse(N.listApps()) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  setInterval(reportApps, 3600000);
+
   function loadConfig() {
     return getJSON('/api/config').then(function (c) {
       var appsChanged = !cfg || JSON.stringify(cfg.apps) !== JSON.stringify(c.apps);
@@ -977,6 +990,7 @@
   document.body.classList.add('on-home');
   loadBackgrounds();
   loadConfig().then(function () {
+    reportApps();
     refreshHome();
     focusFirst();
     if (location.hash === '#standby') show('standby');

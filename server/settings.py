@@ -129,6 +129,29 @@ def tunarr_url(c: dict | None = None) -> str:
     return url_of(load_config() if c is None else c, "tunarr", "TUNARR_URL")
 
 
+def save_apps(apps: list[dict]):
+    """The Watch row, in order: [{"name": ..., "package": ..., "web": optional}]."""
+    y = _yaml()
+    doc = None
+    if CONFIG_PATH.exists():
+        with open(CONFIG_PATH) as f:
+            doc = y.load(f)
+    if not isinstance(doc, CommentedMap):
+        doc = CommentedMap()
+    seq = CommentedSeq()
+    for a in apps:
+        m = CommentedMap([("name", a["name"]), ("package", a["package"])])
+        if a.get("web"):
+            m["web"] = a["web"]
+        m.fa.set_flow_style()
+        seq.append(m)
+    if isinstance(doc.get("apps"), CommentedSeq):
+        _replace_list(doc["apps"], list(seq))
+    else:
+        doc["apps"] = seq
+    _write(CONFIG_PATH, doc)
+
+
 def theme(c: dict | None = None) -> dict:
     c = load_config() if c is None else c
     t = c.get("theme") or {}

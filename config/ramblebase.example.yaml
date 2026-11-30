@@ -78,8 +78,9 @@ ups:
   port: 3493
   name: ""
 
-# The app row, in order. "package" is the Android package name.
-# Apps that aren't installed on a stick are hidden automatically.
+# The app row, in order. Easiest on the settings page (Watch row): your sticks report what's installed.
+# "package" is the Android package name. Apps that aren't installed on a stick are hidden automatically.
+# Optional "web:" = what opens when you click the tile in a computer's browser (common apps already know).
 apps:
   - { name: Netflix,     package: com.netflix.ninja }
   - { name: Disney+,     package: com.disney.disneyplus }

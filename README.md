@@ -2,7 +2,9 @@
 
 A Fire TV home screen that's actually yours, served from your own homelab.
 
-- **Your apps only.** One clean row, no ads, no Amazon rows.
+- **Your apps only.** One clean row, no ads, no Amazon rows. Your sticks report what's installed, and you
+  pick and order the row on the settings page. Open the home screen in a computer's browser and the
+  same tiles open the websites instead (Netflix opens netflix.com, Plex opens your own Plex server).
 - **Switch on what you have.** Every homelab feature has an on/off switch on a settings page.
   Don't run Frigate or Plex? Leave them off and they never show up on the TV.
 - **Request movies and shows from the couch** (Seerr / Overseerr / Jellyseerr).

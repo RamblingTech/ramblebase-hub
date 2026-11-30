@@ -10,12 +10,14 @@ from pathlib import Path
 from urllib.parse import quote
 
 import hmac
+import json
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+import app_links
 import hub
 import hub_apps
 import hub_catalog
@@ -72,7 +74,9 @@ async def api_config():
         "frigate_url": fr.get("url", "").rstrip("/"),
         "standby_stream": fr.get("standby_stream", "birdseye"),
         "cameras": fr.get("cameras", []),
-        "apps": c.get("apps", []),
+        # Each app tile also gets its website, for when the page is opened on a computer.
+        "apps": [{**a, "web": app_links.web_for(a, plex_url(c), settings.jellyfin_url(c))}
+                 for a in (c.get("apps") or []) if isinstance(a, dict)],
         "seerr_enabled": on["requests"],
     }
 
@@ -1034,6 +1038,89 @@ async def api_setup_hub_move(item_id: str, request: Request):
 async def api_setup_hub_delete(item_id: str, request: Request):
     _check_pin(request)
     await asyncio.to_thread(hub.delete_item, item_id)
+    return {"ok": True}
+
+
+# ---------- Watch row: the apps installed on your sticks ----------
+#
+# Each stick sends the list of apps installed on it when its home screen loads. The settings page
+# uses that to offer them for the Watch row (switch each on/off, set the order).
+
+STICK_APPS_PATH = CONFIG_PATH.parent / "stick-apps.json"
+PKG_RE = re.compile(r"^[A-Za-z0-9_.]{2,120}$")
+
+
+def _stick_apps() -> dict:
+    try:
+        return json.loads(STICK_APPS_PATH.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+@app.post("/api/sticks/apps")
+async def api_stick_apps(request: Request):
+    """Sent by a stick: the apps installed on it."""
+    b = await request.json()
+    apps = []
+    for a in (b.get("apps") or [])[:400]:
+        pkg, label = str(a.get("package") or ""), str(a.get("label") or "")[:60]
+        if PKG_RE.match(pkg):
+            apps.append({"package": pkg, "label": label or pkg, "system": bool(a.get("system"))})
+    who = request.client.host if request.client else "?"
+    data = _stick_apps()
+    data[who] = {"seen": int(time.time()), "apps": apps}
+    try:
+        STICK_APPS_PATH.write_text(json.dumps(data, indent=1))
+    except OSError:
+        pass
+    return {"ok": True, "count": len(apps)}
+
+
+@app.get("/api/setup/apps")
+async def api_setup_apps(request: Request):
+    """Your Watch row (switched on, in order) plus every other app the sticks have reported."""
+    _check_pin(request)
+    c = load_config()
+    sticks = _stick_apps()
+    installed: dict = {}
+    for ip, rep_ in sticks.items():
+        for a in rep_.get("apps") or []:
+            e = installed.setdefault(a["package"], {"label": a["label"], "system": a.get("system", False), "on": []})
+            e["on"].append(ip)
+    items = []
+    for a in c.get("apps") or []:
+        if not isinstance(a, dict) or not a.get("package"):
+            continue
+        inst = installed.pop(a["package"], None)
+        items.append({"package": a["package"], "name": a.get("name") or (inst or {}).get("label") or a["package"],
+                      "web": a.get("web", ""), "auto_web": app_links.web_for({**a, "web": ""}, plex_url(c),
+                                                                             settings.jellyfin_url(c)),
+                      "shown": True, "installed_on": (inst or {}).get("on", [])})
+    for pkg, inst in sorted(installed.items(), key=lambda kv: (kv[1]["system"], kv[1]["label"].lower())):
+        items.append({"package": pkg, "name": inst["label"], "web": "", "system": inst["system"],
+                      "auto_web": app_links.web_for({"package": pkg, "name": inst["label"]}, plex_url(c),
+                                                    settings.jellyfin_url(c)),
+                      "shown": False, "installed_on": inst["on"]})
+    return {"items": items,
+            "sticks": [{"ip": ip, "seen": r.get("seen", 0), "count": len(r.get("apps") or [])} for ip, r in sticks.items()]}
+
+
+@app.post("/api/setup/apps")
+async def api_setup_apps_save(request: Request):
+    _check_pin(request)
+    out = []
+    for a in (await request.json()).get("apps") or []:
+        pkg, name = str(a.get("package") or "").strip(), str(a.get("name") or "").strip()[:40]
+        if not PKG_RE.match(pkg):
+            raise HTTPException(400, f"{pkg or 'An app'} doesn't look like an Android package name")
+        web = str(a.get("web") or "").strip()
+        if web and not re.match(r"^https?://", web):
+            raise HTTPException(400, f"{name}'s web address should start with http:// or https://")
+        out.append({"name": name or pkg, "package": pkg, "web": web})
+    try:
+        await asyncio.to_thread(settings.save_apps, out)
+    except OSError as e:
+        raise HTTPException(500, f"Couldn't save the settings file ({e.strerror}).")
     return {"ok": True}
 
 

@@ -70,6 +70,16 @@
   .hub-app .badge { font-size: 11px; color: var(--green); display: block; }
   .hub-form-head { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; margin-top: 12px; }
   .hub-empty { color: var(--muted); margin: 0; }
+  /* Watch row */
+  .app-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 240px auto auto; gap: 10px; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .app-row input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); }
+  .app-row b { display: block; font-weight: 600; }
+  .app-row small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-row small.warn { color: var(--warn); }
+  .app-row input[type=text] { padding: 7px 10px; font-size: 14px; }
+  .app-row.off b { color: var(--muted); font-weight: 400; }
+  .app-sep { margin: 16px 0 4px; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
   /* Look and colours */
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
   .sw { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; }
@@ -148,6 +158,18 @@
       <div class="buttons"><button class="primary save">Save</button><button id="th-reset">Back to the original green</button></div>
       <div class="msg"></div>
     </div></div>
+  </div>
+
+  <!-- WATCH ROW: apps installed on the sticks -->
+  <div class="card" id="appscard">
+    <div class="head"><h2>Watch row<small>The streaming apps on your home screen. Your Fire Sticks report what's installed; switch on the ones you want and set the order.</small></h2>
+      <span class="chip" id="apps-count"></span></div>
+    <div class="body">
+      <p class="help" id="apps-note"></p>
+      <div id="apps-list"></div>
+      <div class="buttons"><button class="primary" id="apps-save">Save</button></div>
+      <div class="msg" id="apps-msg"></div>
+    </div>
   </div>
 
   <!-- HOMELAB APPS (Heimdall-style tiles) -->

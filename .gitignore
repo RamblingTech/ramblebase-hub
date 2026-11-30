@@ -14,3 +14,5 @@ config/.*.tmp
 
 # Your own settings (made from ramblebase.example.yaml on first start)
 config/ramblebase.yaml
+# Apps each stick reports (rebuilt automatically)
+config/stick-apps.json

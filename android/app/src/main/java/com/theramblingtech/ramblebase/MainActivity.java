@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -21,9 +22,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** The home screen: a full-screen WebView showing the RambleBase dashboard from the server. */
 public class MainActivity extends Activity {
@@ -218,6 +224,36 @@ public class MainActivity extends Activity {
             } catch (PackageManager.NameNotFoundException e) {
                 return false;
             }
+        }
+
+        /**
+         * Every app you can open on this stick (the ones that show on a TV home screen), as JSON:
+         * [{"package": "com.netflix.ninja", "label": "Netflix", "system": false}, ...]
+         * The page sends this to the server, so the settings page can offer them for the Watch row.
+         */
+        @JavascriptInterface
+        public String listApps() {
+            PackageManager pm = getPackageManager();
+            JSONArray out = new JSONArray();
+            Set<String> seen = new HashSet<>();
+            String[] kinds = {Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER};
+            for (String kind : kinds) {
+                Intent main = new Intent(Intent.ACTION_MAIN);
+                main.addCategory(kind);
+                for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("package", pkg);
+                        o.put("label", String.valueOf(ri.loadLabel(pm)));
+                        o.put("system", (ri.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
+                        out.put(o);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            return out.toString();
         }
 
         @JavascriptInterface
