@@ -11,7 +11,7 @@ A Fire TV home screen that's actually yours, served from your own homelab.
 - **Your own Live TV channels** with a TV guide (Tunarr).
 - **Plex rows:** Continue Watching and Recently Added.
 - **Homelab at a glance:** weather, UPS battery (NUT), and up/down alerts for your servers.
-- **Updates itself.** Push a change and every TV picks it up, no reinstalling.
+- **One-command updates.** Run `./scripts/update.sh` and every TV picks up the new version, no reinstalling.
 
 It's two pieces:
 
@@ -150,22 +150,6 @@ off Amazon's screensaver. Run it again any time to repair a stick.
 - Leave it alone for `idle_minutes` (10 by default) with nothing playing → standby comes up.
   Any button → back home.
 
-### 9. Turn on automatic updates (optional)
-
-```
-crontab -e
-```
-
-Add this line at the bottom, save (**Ctrl+X**, **Y**, **Enter**):
-
-```
-*/10 * * * * $HOME/ramblebase-hub/scripts/auto-update.sh >> $HOME/ramblebase-hub/auto-update.log 2>&1
-```
-
-Every 10 minutes it checks GitHub. If nothing changed it does nothing. If the screens changed, the
-server rebuilds and every TV reloads itself. If the stick app changed, it rebuilds the app and installs
-it on every stick in `STICKS`.
-
 ---
 
 ## Frigate: turning on Birdseye
@@ -189,17 +173,15 @@ Person pop-ups also need Frigate's object detection switched on (`detect: enable
 
 ---
 
-## Updating by hand
+## Updating
 
 ```
-cd ~/ramblebase-hub && git pull && docker compose up -d --build
+cd ~/ramblebase-hub && ./scripts/update.sh
 ```
 
-If the stick app changed too:
-
-```
-docker compose --profile build run --rm apkbuilder && docker compose --profile build run --rm stickupdate
-```
+It downloads any changes, rebuilds the server (the TVs reload themselves within about 2 minutes), and
+only if the stick app changed, rebuilds it and installs it on your sticks. If nothing changed it says
+so and does nothing.
 
 ## Undo everything
 

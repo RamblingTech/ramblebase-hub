@@ -6,8 +6,6 @@ android/app/build/
 android/local.properties
 __pycache__/
 android-keys/
-.deployed
-auto-update.log
 backgrounds/*
 !backgrounds/.gitkeep
 # Keys and tokens saved from the /setup page
