@@ -19,13 +19,15 @@ import settings
 from settings import CONFIG_PATH, load_config
 
 # Rows on the home screen that can be switched off per TV.
-ROWS = ("watch", "homelab", "plex_continue", "plex_recent", "jf_continue", "jf_recent", "livetv", "home",
+ROWS = ("watch", "homelab", "plex_continue", "plex_recent", "plex_suggested", "jf_continue", "jf_recent",
+        "jf_suggested", "livetv", "home",
         "requests", "cameras")
 # On unless switched off (older files don't have them).
 DEFAULT_ON = {"watch", "home"}
 ROW_NAMES = {"watch": "Watch (your apps)", "home": "Home tiles",
              "homelab": "Homelab (tiles, quick view, UPS and homelab alerts)",
              "plex_continue": "Plex: Continue Watching", "plex_recent": "Plex: Recently Added",
+             "plex_suggested": "Plex: Suggested", "jf_suggested": "Jellyfin: Suggested",
              "jf_continue": "Jellyfin: Continue Watching", "jf_recent": "Jellyfin: Recently Added",
              "livetv": "Live TV", "requests": "Requests tile (Seerr)",
              "cameras": "Cameras (standby view and person pop-ups)"}
@@ -35,12 +37,14 @@ OLD_ROWS = {"plex": ("plex_continue", "plex_recent"), "jellyfin": ("jf_continue"
 SECTIONS = {"watch": "Watch (your apps)", "homelab": "Homelab quick view",
             "plex_continue": "Continue Watching · Plex", "jf_continue": "Continue Watching · Jellyfin",
             "livetv": "Live TV", "plex_recent": "Recently Added · Plex", "jf_recent": "Recently Added · Jellyfin",
+            "plex_suggested": "Suggested · Plex (with trailers)", "jf_suggested": "Suggested · Jellyfin (with trailers)",
             "home": "Home tiles (Requests, Cameras, Homelab, Fire TV settings)"}
 
 
 # Which on/off switch each group in the order list uses (Requests and Cameras are switches of their own).
 SECTION_ROW = {"watch": "watch", "homelab": "homelab", "plex_continue": "plex_continue", "jf_continue": "jf_continue",
-               "livetv": "livetv", "plex_recent": "plex_recent", "jf_recent": "jf_recent", "home": "home"}
+               "livetv": "livetv", "plex_recent": "plex_recent", "jf_recent": "jf_recent", "home": "home",
+               "plex_suggested": "plex_suggested", "jf_suggested": "jf_suggested"}
 EXTRA_ROWS = ("requests", "cameras")
 
 
@@ -49,15 +53,21 @@ def hidden_sections(eff: dict) -> list:
 
 
 def clean_order(v) -> list:
-    """The saved order, minus anything unknown, plus anything new added at the end."""
+    """The saved order, minus anything unknown, plus anything new."""
     out = [k for k in (v if isinstance(v, list) else []) if k in SECTIONS]
     out = list(dict.fromkeys(out))
-    return out + [k for k in SECTIONS if k not in out]
+    # A group added in a newer version goes in just after the one it follows in the default order.
+    keys = list(SECTIONS)
+    for i, k in enumerate(keys):
+        if k not in out:
+            prev = next((p for p in reversed(keys[:i]) if p in out), None)
+            out.insert(out.index(prev) + 1 if prev else 0, k)
+    return out
 
 
 # Which home screen rows each TV feature belongs to (on if any of them is on).
-FEATURE_ROW = {"hub": ("homelab",), "ups": ("homelab",), "plex": ("plex_continue", "plex_recent"),
-               "jellyfin": ("jf_continue", "jf_recent"), "livetv": ("livetv",), "requests": ("requests",),
+FEATURE_ROW = {"hub": ("homelab",), "ups": ("homelab",), "plex": ("plex_continue", "plex_recent", "plex_suggested"),
+               "jellyfin": ("jf_continue", "jf_recent", "jf_suggested"), "livetv": ("livetv",), "requests": ("requests",),
                "cameras": ("cameras",)}
 
 # What the server knows about each stick: name, address, when it was last seen, installed apps.
@@ -177,9 +187,9 @@ def features(on: dict, eff: dict) -> dict:
     rows = eff["rows"]
     out = {k: bool(v) and any(rows.get(r, True) for r in FEATURE_ROW[k]) if k in FEATURE_ROW else bool(v)
            for k, v in on.items()}
-    for k in ("plex_continue", "plex_recent"):
+    for k in ("plex_continue", "plex_recent", "plex_suggested"):
         out[k] = bool(on.get("plex")) and rows.get(k, True)
-    for k in ("jf_continue", "jf_recent"):
+    for k in ("jf_continue", "jf_recent", "jf_suggested"):
         out[k] = bool(on.get("jellyfin")) and rows.get(k, True)
     return out
 

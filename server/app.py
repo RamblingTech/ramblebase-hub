@@ -4,6 +4,7 @@ import base64
 import binascii
 import collections
 import os
+import random
 import re
 import shutil
 import time
@@ -783,7 +784,13 @@ def _jf_item(m: dict) -> dict:
         sub = str(m.get("ProductionYear", "")) if m.get("ProductionYear") else ""
         img = m.get("Id")
     pct = ((m.get("UserData") or {}).get("PlayedPercentage") or 0) / 100
-    return {"title": title, "sub": sub, "id": m.get("Id"),
+    ticks = m.get("RunTimeTicks") or 0
+    return {"title": title, "sub": sub, "id": m.get("Id"), "src": "jf",
+            # For the info pop-up (Suggested row).
+            "year": m.get("ProductionYear"), "summary": (m.get("Overview") or "")[:600],
+            "rating": round(float(m["CommunityRating"]), 1) if m.get("CommunityRating") else None,
+            "rated": m.get("OfficialRating") or "", "kind": (t or "").lower(),
+            "minutes": round(ticks / 600_000_000) if ticks and t == "Movie" else None,
             "poster": f"/api/jellyfin/img?id={img}" if img else None,
             "progress": round(pct, 3),
             # The same item in Jellyfin's web page, for when the home screen is open on a computer.
@@ -799,16 +806,30 @@ async def api_jellyfin_rows():
             uid = await _jf_user_id()
             if not uid:
                 return None
-            common = {"userId": uid, "enableImageTypes": "Primary", "fields": "PrimaryImageAspectRatio"}
+            common = {"userId": uid, "enableImageTypes": "Primary", "fields": "PrimaryImageAspectRatio,Overview"}
             resume = await _jf_try("/UserItems/Resume", f"/Users/{uid}/Items/Resume",
                                    {**common, "limit": 15, "mediaTypes": "Video"})
             latest = await _jf_try("/Items/Latest", f"/Users/{uid}/Items/Latest", {**common, "limit": 20})
         except Exception:
             return None
         items = resume.get("Items", []) if isinstance(resume, dict) else (resume or [])
+        try:
+            sug = await _jf_try("/Items/Suggestions", f"/Users/{uid}/Suggestions",
+                                {"userId": uid, "type": "Movie,Series", "limit": 18})
+            sug = sug.get("Items", []) if isinstance(sug, dict) else (sug or [])
+            if not sug:      # some servers return nothing: unwatched, best-rated, shuffled
+                got = await _jf_try("/Items", f"/Users/{uid}/Items",
+                                    {"userId": uid, "recursive": "true", "includeItemTypes": "Movie,Series",
+                                     "isPlayed": "false", "sortBy": "CommunityRating", "sortOrder": "Descending",
+                                     "fields": "Overview", "limit": 60})
+                sug = list(got.get("Items", []) if isinstance(got, dict) else [])
+                random.shuffle(sug)
+        except Exception:
+            sug = []
         return {"enabled": True,
                 "continue": [_jf_item(m) for m in items][:15],
-                "recent": [_jf_item(m) for m in (latest or [])][:20]}
+                "recent": [_jf_item(m) for m in (latest or [])][:20],
+                "suggested": [_jf_item(m) for m in sug][:18]}
     return await cached("jf_rows", 60, run)
 
 
@@ -870,8 +891,13 @@ def _plex_item(m: dict, mid: str | None) -> dict:
         thumb = m.get("thumb")
     dur, off = m.get("duration") or 0, m.get("viewOffset") or 0
     key = m.get("ratingKey", "")
+    rating = m.get("audienceRating") or m.get("rating")
     return {
-        "title": title, "sub": sub,
+        "title": title, "sub": sub, "src": "plex", "key": key,
+        # For the info pop-up (Suggested row): the show's or movie's own details.
+        "year": m.get("year") or m.get("parentYear"), "summary": (m.get("summary") or "")[:600],
+        "rating": round(float(rating), 1) if rating else None, "rated": m.get("contentRating") or "",
+        "minutes": round(dur / 60000) if dur and t == "movie" else None, "kind": t,
         "poster": f"/api/plex/img?path={quote(thumb, safe='')}" if thumb else None,
         "progress": round(off / dur, 3) if dur and off else 0,
         "uri": (f"plex://server://{mid}/com.plexapp.plugins.library/library/metadata/{key}"
@@ -898,8 +924,124 @@ async def api_plex_rows():
             "enabled": True,
             "continue": [_plex_item(m, mid) for m in (deck or {}).get("Metadata", [])][:15],
             "recent": [_plex_item(m, mid) for m in (recent or {}).get("Metadata", [])][:20],
+            "suggested": [_plex_item(m, mid) for m in await _plex_suggested()],
         }
     return await cached("plex_rows", 60, run)
+
+
+async def _plex_suggested() -> list:
+    """Suggested: movies and shows you haven't watched yet, best-rated first, a different mix each hour."""
+    async def run():
+        try:
+            secs = (await _plex("/library/sections") or {}).get("Directory", [])
+            pool = []
+            for d in secs:
+                if d.get("type") not in ("movie", "show"):
+                    continue
+                mc = await _plex(f"/library/sections/{d['key']}/all", unwatched="1", sort="audienceRating:desc",
+                                 **{"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "60"})
+                pool += [m for m in (mc or {}).get("Metadata", []) if not m.get("viewCount")]
+            random.shuffle(pool)
+            return pool[:18]
+        except Exception:
+            return None
+    return await cached("plex_suggested", 3600, run) or []
+
+
+# ---------- Trailers (Suggested row: muted preview while you rest on a tile, and "Play trailer") ----------
+#
+# Only what Plex and Jellyfin already have:
+#   Plex      a trailer saved with the movie (an "extra"), if it's a format browsers play (mp4 / m4v / webm)
+#   Jellyfin  its YouTube trailer link (most movies have one), or a trailer saved with the movie
+# Saved trailers are passed through this server, so the TV never sees your Plex token or Jellyfin key.
+
+YT_RE = re.compile(r"(?:youtube\.com/(?:watch\?v=|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})")
+PLAYABLE = (".mp4", ".m4v", ".webm", ".mov")
+
+
+async def _plex_trailer(key: str) -> dict:
+    mc = await _plex(f"/library/metadata/{key}/extras") or {}
+    for m in mc.get("Metadata", []):
+        if m.get("subtype") != "trailer" and str(m.get("extraType")) != "1":
+            continue
+        for media in m.get("Media", []):
+            for part in media.get("Part", []):
+                pk = str(part.get("key") or "")
+                if pk.startswith("/library/parts/") and str(part.get("file") or pk).lower().endswith(PLAYABLE):
+                    return {"kind": "video", "url": f"/api/trailer/plex?path={quote(pk, safe='')}"}
+    return {"kind": "none"}
+
+
+async def _jf_trailer(item_id: str) -> dict:
+    uid = await _jf_user_id()
+    m = await _jf_try(f"/Items/{item_id}", f"/Users/{uid}/Items/{item_id}", {"userId": uid})
+    for t in m.get("RemoteTrailers") or []:
+        hit = YT_RE.search(str(t.get("Url") or ""))
+        if hit:
+            return {"kind": "youtube", "id": hit.group(1)}
+    if m.get("LocalTrailerCount"):
+        loc = await _jf_try(f"/Items/{item_id}/LocalTrailers", f"/Users/{uid}/Items/{item_id}/LocalTrailers",
+                            {"userId": uid})
+        if loc:
+            return {"kind": "video", "url": f"/api/trailer/jf?id={loc[0]['Id']}"}
+    return {"kind": "none"}
+
+
+@app.get("/api/trailer")
+async def api_trailer(src: str, key: str):
+    """{kind: youtube, id} / {kind: video, url} / {kind: none} for one Plex or Jellyfin item."""
+    if not re.fullmatch(r"[0-9A-Za-z-]{1,40}", key):
+        raise HTTPException(400, "Bad item")
+
+    async def run():
+        try:
+            if src == "plex" and features()["plex"]:
+                return await _plex_trailer(key)
+            if src == "jf" and features()["jellyfin"]:
+                return await _jf_trailer(key)
+        except Exception:
+            return None
+        return {"kind": "none"}
+    return await cached(f"trailer:{src}:{key}", 3600, run) or {"kind": "none"}
+
+
+async def _pass_through(url: str, request: Request, headers: dict | None = None):
+    """Stream a video from Plex/Jellyfin to the TV, passing the Range header so it can seek."""
+    h = dict(headers or {})
+    if request.headers.get("range"):
+        h["Range"] = request.headers["range"]
+    client = httpx.AsyncClient(timeout=httpx.Timeout(15, read=60))
+    try:
+        resp = await client.send(client.build_request("GET", url, headers=h), stream=True)
+    except Exception:
+        await client.aclose()
+        raise HTTPException(502, "Couldn't reach the media server")
+
+    async def body():
+        try:
+            async for chunk in resp.aiter_raw():
+                yield chunk
+        finally:
+            await resp.aclose()
+            await client.aclose()
+    keep = {k: v for k, v in resp.headers.items()
+            if k.lower() in ("content-type", "content-length", "content-range", "accept-ranges")}
+    return StreamingResponse(body(), status_code=resp.status_code, headers=keep)
+
+
+@app.get("/api/trailer/plex")
+async def trailer_plex(path: str, request: Request):
+    if not features()["plex"] or not re.fullmatch(r"/library/parts/[0-9A-Za-z/._-]+", path):
+        raise HTTPException(404, "No trailer")
+    return await _pass_through(f"{_plex_url()}{path}?X-Plex-Token={quote(secret('plex'))}", request)
+
+
+@app.get("/api/trailer/jf")
+async def trailer_jf(id: str, request: Request):
+    if not features()["jellyfin"] or not re.fullmatch(r"[0-9a-fA-F-]{8,40}", id):
+        raise HTTPException(404, "No trailer")
+    return await _pass_through(f"{jellyfin_url()}/Videos/{id}/stream?static=true", request,
+                               {"Authorization": _jf_headers()["Authorization"]})
 
 
 @app.get("/api/plex/img")

@@ -51,6 +51,7 @@
     if (current === 'home') lastHomeFocus = document.activeElement;
     if (current === 'standby' && name !== 'standby') stopStandby();
     if (current === 'live' && name !== 'live') stopTV();
+    stopPreview();
     current = name;
     var views = document.querySelectorAll('.view');
     for (var i = 0; i < views.length; i++) views[i].classList.toggle('active', views[i].id === name);
@@ -73,7 +74,9 @@
 
   /* ---------------- D-pad navigation ---------------- */
   function focusables() {
-    var scope = $('#confirm').classList.contains('hidden') ? $('.view.active') : $('#confirm');
+    var scope = !$('#trailer').classList.contains('hidden') ? $('#trailer')
+      : !$('#info').classList.contains('hidden') ? $('#info')
+      : $('#confirm').classList.contains('hidden') ? $('.view.active') : $('#confirm');
     var all = scope.querySelectorAll('.f');
     var out = [];
     for (var i = 0; i < all.length; i++) {
@@ -123,7 +126,8 @@
     // Computer keyboard: Esc (or Backspace outside a text box) works like the remote's Back button.
     if (!N && (ev.key === 'Escape' || (ev.key === 'Backspace' && document.activeElement.tagName !== 'INPUT'))) {
       ev.preventDefault();
-      if (current !== 'home' && history.state && history.state.rb) history.back(); else window.rbBack();
+      var popup = !$('#trailer').classList.contains('hidden') || !$('#info').classList.contains('hidden');
+      if (!popup && current !== 'home' && history.state && history.state.rb) history.back(); else window.rbBack();
       return;
     }
     var dir = KEYDIR[ev.key];
@@ -136,6 +140,8 @@
 
   /* Back button (called by the native app). Returns true if handled. */
   window.rbBack = function () {
+    if (!$('#trailer').classList.contains('hidden')) { closeTrailer(); return true; }
+    if (!$('#info').classList.contains('hidden')) { closeInfo(); return true; }
     if (!$('#confirm').classList.contains('hidden')) { closeConfirm(); return true; }
     if (current === 'labd') { show(labdFrom); return true; }
     if (current !== 'home') { show('home'); return true; }
@@ -500,23 +506,156 @@
     return b;
   }
 
+  /* ---------------- Suggested: info pop-up, trailers, muted preview ---------------- */
+  // Rest on a Suggested tile for 2 seconds: its trailer plays muted behind the home screen.
+  // Press it: an info pop-up with Play trailer and Watch.
+  var trailerCache = {}, previewTimer = null, previewFor = null, infoItem = null, infoFrom = null;
+
+  function renderSuggested(id, items, show) {
+    var row = $('#' + id), title = $('#' + id + '-title');
+    var had = row.contains(document.activeElement);
+    row.innerHTML = '';
+    if (show) items.forEach(function (item) {
+      var b = plexTile(item, false, openInfo);
+      b.addEventListener('focus', function () { schedulePreview(item); });
+      b.addEventListener('mouseenter', function () { schedulePreview(item); });
+      b.addEventListener('blur', function () { if (previewFor === item) stopPreview(); });
+      b.addEventListener('mouseleave', function () { if (previewFor === item) stopPreview(); });
+      row.appendChild(b);
+    });
+    var has = show && items.length > 0;
+    row.classList.toggle('hidden', !has);
+    title.classList.toggle('hidden', !has);
+    if (had) focusFirst(row.querySelector('.f'));
+  }
+
+  function trailerFor(item) {
+    var k = item.src + ':' + (item.key || item.id);
+    if (!trailerCache[k]) {
+      trailerCache[k] = getJSON('/api/trailer?src=' + item.src + '&key=' + encodeURIComponent(item.key || item.id))
+        .catch(function () { return { kind: 'none' }; });
+    }
+    return trailerCache[k];
+  }
+  function playerFor(t, muted) {
+    if (t.kind === 'youtube') {
+      var f = el('iframe');
+      f.allow = 'autoplay; encrypted-media; fullscreen';
+      f.src = 'https://www.youtube-nocookie.com/embed/' + t.id + '?autoplay=1&controls=' + (muted ? 0 : 1) +
+        '&mute=' + (muted ? 1 : 0) + '&loop=1&playlist=' + t.id + '&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3';
+      return f;
+    }
+    var v = el('video');
+    v.src = t.url; v.autoplay = true; v.muted = !!muted; v.playsInline = true; v.loop = !!muted;
+    if (!muted) v.controls = true;
+    return v;
+  }
+
+  function schedulePreview(item) {
+    clearTimeout(previewTimer);
+    if (previewFor && previewFor !== item) stopPreview();
+    previewTimer = setTimeout(function () {
+      if (current !== 'home' || !$('#info').classList.contains('hidden')) return;
+      trailerFor(item).then(function (t) {
+        if (t.kind === 'none' || current !== 'home') return;
+        var a = document.activeElement;
+        var still = a && a.closest && a.closest('#plex-sug, #jf-sug');
+        if (N && !still) return;                  // the remote moved on while we were looking it up
+        stopPreview();
+        previewFor = item;
+        var box = $('#preview');
+        box.appendChild(playerFor(t, true));
+        box.classList.remove('hidden');
+        setTimeout(function () { box.classList.add('on'); }, 50);
+      });
+    }, 2000);
+  }
+  function stopPreview() {
+    clearTimeout(previewTimer);
+    previewFor = null;
+    var box = $('#preview');
+    box.classList.remove('on');
+    box.innerHTML = '';             // removing the player stops it and frees its memory (1 GB stick)
+    box.classList.add('hidden');
+  }
+
+  function openInfo(item) {
+    stopPreview();
+    infoItem = item;
+    infoFrom = document.activeElement;   // back to this tile when the pop-up closes
+    $('#info-poster').src = item.poster || '';
+    $('#info-poster').classList.toggle('hidden', !item.poster);
+    $('#info-title').textContent = item.title;
+    var meta = [item.year, item.rated, item.minutes ? item.minutes + ' min' : (item.kind === 'show' || item.kind === 'series' ? 'TV show' : ''),
+                item.rating ? '★ ' + item.rating : ''].filter(Boolean);
+    $('#info-meta').textContent = meta.join('  ·  ');
+    $('#info-summary').textContent = item.summary || '';
+    $('#info-watch').textContent = 'Watch in ' + (item.src === 'plex' ? 'Plex' : 'Jellyfin');
+    var tb = $('#info-trailer');
+    tb.classList.add('hidden');
+    trailerFor(item).then(function (t) {
+      if (infoItem !== item) return;
+      var has = t.kind !== 'none';
+      tb.classList.toggle('hidden', !has);
+      if (has && document.activeElement === $('#info-watch')) tb.focus();
+    });
+    $('#info').classList.remove('hidden');
+    $('#info-watch').focus();
+  }
+  function closeInfo() {
+    $('#info').classList.add('hidden');
+    infoItem = null;
+    focusFirst(infoFrom && document.body.contains(infoFrom) ? infoFrom : null);
+  }
+  $('#info-close').addEventListener('click', closeInfo);
+  $('#info-watch').addEventListener('click', function () {
+    var item = infoItem;
+    closeInfo();
+    if (item.src === 'plex') {
+      if (N && N.openPlex) { if (!N.openPlex(item.uri || '')) toast("Couldn't open Plex", true); }
+      else if (item.web) window.open(item.web, '_blank');
+    } else openJellyfin(item);
+  });
+  $('#info-trailer').addEventListener('click', function () {
+    var item = infoItem;
+    trailerFor(item).then(function (t) {
+      if (t.kind === 'none') { toast('No trailer for ' + item.title); return; }
+      var box = $('#trailer-box');
+      box.innerHTML = '';
+      box.appendChild(playerFor(t, false));
+      $('#trailer').classList.remove('hidden');
+      $('#trailer-close').focus();
+      if (N && N.setKeepAwake) N.setKeepAwake(true);
+    });
+  });
+  function closeTrailer() {
+    $('#trailer-box').innerHTML = '';
+    $('#trailer').classList.add('hidden');
+    if (N && N.setKeepAwake) N.setKeepAwake(false);
+    $('#info-trailer').focus();
+  }
+  $('#trailer-close').addEventListener('click', closeTrailer);
+
   var plexSig = '';
   function hidePlexRows() {
     plexSig = '';
-    ['continue', 'continue-title', 'recent-plex', 'recent-title'].forEach(function (id) {
+    ['continue', 'continue-title', 'recent-plex', 'recent-title', 'plex-sug', 'plex-sug-title'].forEach(function (id) {
       $('#' + id).classList.add('hidden');
     });
     $('#continue').innerHTML = '';
     $('#recent-plex').innerHTML = '';
+    $('#plex-sug').innerHTML = '';
   }
   function loadPlexRows() {
     getJSON('/api/plex/rows').then(function (r) {
       if (r && !r.enabled) { hidePlexRows(); return; }
       if (!r) return;
       var sig = JSON.stringify([r.continue.map(function (i) { return i.uri + i.progress; }),
-                                r.recent.map(function (i) { return i.uri; }), on('plex_continue'), on('plex_recent')]);
+                                r.recent.map(function (i) { return i.uri; }), (r.suggested || []).map(function (i) { return i.key; }),
+                                on('plex_continue'), on('plex_recent'), on('plex_suggested')]);
       if (sig === plexSig) return;   // nothing changed: keep the remote's focus where it is
       plexSig = sig;
+      renderSuggested('plex-sug', r.suggested || [], on('plex_suggested'));
       [['continue', r.continue, true], ['recent-plex', r.recent, false]].forEach(function (x) {
         var row = $('#' + x[0]);
         var title = $('#' + (x[0] === 'continue' ? 'continue-title' : 'recent-title'));
@@ -708,20 +847,23 @@
   var jfSig = '';
   function hideJellyfinRows() {
     jfSig = '';
-    ['jf-continue', 'jf-continue-title', 'jf-recent', 'jf-recent-title'].forEach(function (id) {
+    ['jf-continue', 'jf-continue-title', 'jf-recent', 'jf-recent-title', 'jf-sug', 'jf-sug-title'].forEach(function (id) {
       $('#' + id).classList.add('hidden');
     });
     $('#jf-continue').innerHTML = '';
     $('#jf-recent').innerHTML = '';
+    $('#jf-sug').innerHTML = '';
   }
   function loadJellyfinRows() {
     getJSON('/api/jellyfin/rows').then(function (r) {
       if (r && !r.enabled) { hideJellyfinRows(); return; }
       if (!r) return;
       var sig = JSON.stringify([r.continue.map(function (i) { return i.id + i.progress; }),
-                                r.recent.map(function (i) { return i.id; }), on('jf_continue'), on('jf_recent')]);
+                                r.recent.map(function (i) { return i.id; }), (r.suggested || []).map(function (i) { return i.id; }),
+                                on('jf_continue'), on('jf_recent'), on('jf_suggested')]);
       if (sig === jfSig) return;   // nothing changed: keep the remote's focus where it is
       jfSig = sig;
+      renderSuggested('jf-sug', r.suggested || [], on('jf_suggested'));
       [['jf-continue', r.continue, true], ['jf-recent', r.recent, false]].forEach(function (x) {
         var row = $('#' + x[0]), title = $('#' + x[0] + '-title');
         var had = row.contains(document.activeElement);
@@ -742,6 +884,8 @@
     $('#recent-title').textContent = 'Recently Added' + (both ? ' · Plex' : '');
     $('#jf-continue-title').textContent = 'Continue Watching' + (both ? ' · Jellyfin' : '');
     $('#jf-recent-title').textContent = 'Recently Added' + (both ? ' · Jellyfin' : '');
+    $('#plex-sug-title').textContent = 'Suggested' + (both ? ' · Plex' : '');
+    $('#jf-sug-title').textContent = 'Suggested' + (both ? ' · Jellyfin' : '');
   }
 
   function loadBanners() {

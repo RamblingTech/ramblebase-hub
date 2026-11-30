@@ -68,6 +68,17 @@
     <div id="jf-recent" class="row hidden"></div>
   </div>
 
+  <!-- Suggested: rest on a tile for a muted trailer; press it for the info pop-up -->
+  <div class="home-sec" data-key="plex_suggested">
+    <h2 class="row-title hidden" id="plex-sug-title">Suggested</h2>
+    <div id="plex-sug" class="row hidden"></div>
+  </div>
+
+  <div class="home-sec" data-key="jf_suggested">
+    <h2 class="row-title hidden" id="jf-sug-title">Suggested</h2>
+    <div id="jf-sug" class="row hidden"></div>
+  </div>
+
   <div class="home-sec" data-key="home">
     <h2 class="row-title">Home</h2>
     <div class="row">
@@ -118,6 +129,32 @@
   <h2 class="row-title">Recent requests</h2>
   <div id="recent" class="row"></div>
 </section>
+
+<!-- Muted trailer behind the home screen while you rest on a Suggested tile -->
+<div id="preview" class="preview hidden"></div>
+
+<!-- INFO: a Suggested movie or show -->
+<div id="info" class="modal hidden">
+  <div class="modal-box info-box">
+    <img id="info-poster" alt="">
+    <div class="info-text">
+      <h2 id="info-title"></h2>
+      <div id="info-meta" class="info-meta"></div>
+      <p id="info-summary"></p>
+      <div class="modal-buttons">
+        <button class="f btn primary" id="info-trailer">▶ Play trailer</button>
+        <button class="f btn" id="info-watch">Watch</button>
+        <button class="f btn" id="info-close">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TRAILER: full screen, Back closes it -->
+<div id="trailer" class="trailer hidden">
+  <div id="trailer-box" class="trailer-box"></div>
+  <button class="f btn trailer-close" id="trailer-close">✕ Close</button>
+</div>
 
 <!-- CONFIRM -->
 <div id="confirm" class="modal hidden">

@@ -280,3 +280,22 @@ body:not(.on-home) .bg-layer { display: none; }
 @keyframes wx-snow { 0% { transform: translate(0, -4px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(3px, 12px); opacity: 0; } }
 @keyframes wx-flash { 0%, 86%, 100% { opacity: 0; } 88%, 93% { opacity: 1; } 90% { opacity: .3; } }
 @keyframes wx-fog { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+
+/* ---------- Suggested: info pop-up, trailer, muted preview ---------- */
+#info { z-index: 10; }
+.info-box { max-width: 1400px; align-items: flex-start; }
+.info-text { min-width: 0; }
+.info-meta { font-size: 26px; color: var(--muted); margin-bottom: 10px; }
+#info-summary { font-size: 26px; line-height: 1.4; max-height: 300px; overflow: hidden; color: var(--text); }
+.trailer { position: fixed; inset: 0; z-index: 20; background: #000; }
+.trailer-box, .trailer-box video, .trailer-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.trailer-close { position: absolute; top: 40px; right: 50px; z-index: 2; opacity: .85; }
+/* Behind the home screen, over the background photo, faded so the rows stay readable */
+.preview { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; overflow: hidden; }
+.preview.on { opacity: .55; }
+.preview video, .preview iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.preview iframe { transform: scale(1.35); }   /* hide YouTube's black bars and title */
+.preview::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(var(--bg-rgb),.85) 0%, rgba(var(--bg-rgb),.35) 60%, transparent 100%),
+              linear-gradient(0deg, rgba(var(--bg-rgb),.9) 0%, transparent 45%); }
+body:not(.on-home) .preview { display: none; }

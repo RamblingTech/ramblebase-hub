@@ -13,7 +13,10 @@ A Fire TV home screen that's actually yours, served from your own homelab.
 - **Your own Live TV channels** with a TV guide (Tunarr).
 - **Your streaming apps up top.** A **Get apps** tile opens Amazon's Appstore. Anything you install there
   shows up on the Watch row by itself when you come back, and you can switch apps off or reorder them on the settings page.
-- **Plex and Jellyfin rows:** Continue Watching and Recently Added.
+- **Plex and Jellyfin rows:** Continue Watching, Recently Added, and **Suggested** (unwatched, well-rated picks).
+  Rest on a Suggested tile and its trailer plays quietly behind the home screen; press it for the summary,
+  **Play trailer** and **Watch**. Trailers come from what Plex and Jellyfin already have: Jellyfin's YouTube
+  trailer links, or trailers saved next to your movies (mp4).
 - **A Homelab screen, like Heimdall:** pick from about 100 homelab apps and each becomes a tile with its
   icon and an up/down check. About 30 of them also show live numbers, Heimdall-style: Proxmox, TrueNAS,
   Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Bazarr, AdGuard, Pi-hole, Technitium, qBittorrent,
