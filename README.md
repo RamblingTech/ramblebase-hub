@@ -262,6 +262,29 @@ It downloads any changes, rebuilds the server (the TVs reload themselves within 
 only if the stick app changed, rebuilds it and installs it on your sticks. If nothing changed it says
 so and does nothing.
 
+## Optional: debloat the stick
+
+Behind RambleBase, Amazon's extras still run: telemetry, crash reports, Amazon Music, Photos, Luna, Live
+Shopping and so on. Switching them off gives a 1 GB stick more memory for your apps. **Nothing is uninstalled**:
+it only disables them, and one command switches them all back on.
+
+```
+cd ~/ramblebase-hub && docker compose --profile build run --rm stickupdate sh /scripts/debloat.sh
+```
+
+It runs on every stick in `STICKS`, prints what it switched off, and skips anything your stick doesn't have.
+Then restart the stick (*Settings → My Fire TV → Restart*).
+
+| Add after `debloat.sh` | What it does |
+|---|---|
+| `--updates` | Also switches off Amazon's system updates (and with them security updates: your call) |
+| `--alexa` | Also switches off Alexa (voice search on the remote stops working) |
+| `--undo` | Switches everything in the list back on |
+
+It never touches what RambleBase or the stick needs: Amazon's launcher (Fire TV Settings and the Appstore
+search live in it), the Appstore (**+ Get apps**), the keyboard, Settings, the remote, casting or Prime Video.
+The full list, with what each one is, is at the top of `scripts/debloat.sh`.
+
 ## Undo everything
 
 From a PC with ADB (Windows: `winget install Google.PlatformTools`, then a new **Command Prompt**):
