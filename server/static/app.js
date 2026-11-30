@@ -507,7 +507,7 @@
   }
 
   /* ---------------- Suggested: info pop-up, trailers, muted preview ---------------- */
-  // Rest on a Suggested tile for 2 seconds: its trailer plays muted behind the home screen.
+  // Rest on a Suggested tile for a second: its trailer plays behind the home screen.
   // Press it: an info pop-up with Play trailer and Watch.
   var trailerCache = {}, previewTimer = null, previewFor = null, infoItem = null, infoFrom = null;
 
@@ -578,7 +578,7 @@
         box.classList.remove('hidden');
         setTimeout(function () { box.classList.add('on'); }, 50);
       });
-    }, 2000);
+    }, 1000);   // how long you rest on a tile before its trailer starts
   }
   function stopPreview() {
     clearTimeout(previewTimer);
