@@ -482,6 +482,14 @@
     }
     showPreview();
   });
+  // Switching http <-> https: if the port was just the standard one (80 / 443), switch it too.
+  // An app's own port (Proxmox 8006, Frigate 5000...) stays as it is.
+  $('#hf-scheme').addEventListener('change', function () {
+    var port = String($('#hf-port').value || '').trim();
+    var https = $('#hf-scheme').value === 'https';
+    if (port === '' || port === '80' || port === '443') $('#hf-port').value = https ? 443 : 80;
+    showPreview();
+  });
   ['#hf-scheme', '#hf-port', '#hf-path'].forEach(function (id) {
     $(id).addEventListener('input', showPreview);
     $(id).addEventListener('change', showPreview);
