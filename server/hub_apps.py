@@ -435,6 +435,43 @@ async def fetch_unifi(item, sec=None):
             "stats": [S("Devices", f"{online} / {len(dl)}"), S("Clients", _n(clients.get("totalCount", 0)))]}
 
 
+async def fetch_opnsense(item, sec=None):
+    key, secret = item.get("api_key_id") or "", _s(item, sec, "api_secret")
+    _need(key and secret, "API key and secret (System > Access > Users > your user > API keys)")
+    async with _client(item, auth=(key, secret)) as c:
+        gw = _ok(await c.get("/api/routes/gateway/status"), "API key and secret").json()
+        fw = await c.get("/api/core/firmware/status")
+    items = gw.get("items") or []
+    online = [g for g in items if str(g.get("status_translated", "")).lower() == "online"]
+    stats = [S("Gateways", f"{len(online)} / {len(items)}")]
+    lines = [f"Down: {', '.join(g.get('name', '') for g in items if g not in online)}"] if len(online) < len(items) else []
+    updates = None
+    if fw.status_code == 200:
+        f = fw.json()
+        updates = f.get("status") in ("update", "upgrade")
+        stats.append(S("Updates", "Waiting" if updates else "None"))
+    return {"status": "bad" if len(online) < len(items) else "warn" if updates else "good",
+            "stats": stats, "lines": lines}
+
+
+async def fetch_pfsense(item, sec=None):
+    key = _s(item, sec, "api_key")
+    _need(key, "API key from the REST API package (System > REST API > Keys)")
+    async with _client(item, headers={"X-API-Key": key}) as c:
+        r = await c.get("/api/v2/status/system")
+        if r.status_code == 404:
+            raise ValueError("pfSense answered, but the REST API package isn't installed (or is v1). See the help text.")
+        st = (_ok(r).json().get("data") or {})
+        gws = (_ok(await c.get("/api/v2/status/gateways")).json().get("data") or [])
+    online = [g for g in gws if str(g.get("status", "")).lower() in ("online", "none")]
+    cpu, mem = round(float(st.get("cpu_usage") or 0)), round(float(st.get("mem_usage") or 0))
+    return {"status": "bad" if len(online) < len(gws) else "warn" if cpu >= 90 or mem >= 90 else "good",
+            "stats": [S("CPU", f"{cpu}%"), S("RAM", f"{mem}%"), S("Gateways", f"{len(online)} / {len(gws)}"),
+                      S("Up for", hub._uptime(st.get("uptime")) if isinstance(st.get("uptime"), (int, float))
+                        else str(st.get("uptime") or "?").split(",")[0])],
+            "lines": [f"Down: {', '.join(g.get('name', '') for g in gws if g not in online)}"] if len(online) < len(gws) else []}
+
+
 # ---------- 3D printers ----------
 
 async def fetch_octoprint(item, sec=None):
@@ -481,7 +518,7 @@ APPS = {
     "plex": fetch_plex, "jellyfin": fetch_jellyfin, "emby": fetch_jellyfin, "tautulli": fetch_tautulli,
     "seerr": fetch_seerr, "jellyseerr": fetch_seerr, "immich": fetch_immich,
     "uptimekuma": fetch_uptimekuma, "grafana": fetch_grafana, "glances": fetch_glances, "scrutiny": fetch_scrutiny, "portainer": fetch_portainer,
-    "homeassistant": fetch_homeassistant, "frigate": fetch_frigate, "unifi": fetch_unifi,
+    "homeassistant": fetch_homeassistant, "frigate": fetch_frigate, "unifi": fetch_unifi, "opnsense": fetch_opnsense, "pfsense": fetch_pfsense,
     "octoprint": fetch_octoprint, "mainsail": fetch_moonraker, "fluidd": fetch_moonraker,
 }
 DETAILS = {"uptimekuma": detail_uptimekuma}

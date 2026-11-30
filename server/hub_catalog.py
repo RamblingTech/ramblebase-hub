@@ -238,6 +238,17 @@ LIVE = {
                               "(UniFi Network 9 or newer)."),
                Field("site", "Site name (optional)", placeholder="Default"), SSL_FIELD],
               "Devices online and clients connected."),
+    "opnsense": ([Field("api_key_id", "API key", placeholder="the 'key' line from apikey.txt",
+                        help="Best: a user just for this. System > Access > Users > Add, with only the privileges "
+                             "'System: Gateways' and 'System: Firmware'. Then on that user: API keys > + . "
+                             "OPNsense downloads apikey.txt with the key and secret."),
+                  Field("api_secret", "API secret", "password", help="The 'secret' line from apikey.txt."),
+                  SSL_FIELD],
+                 "Gateways online and firmware updates waiting."),
+    "pfsense": ([KEY("API key", "pfSense has no built-in API: install the free community REST API package "
+                                "(github.com/pfrest/pfSense-pkg-RESTAPI), then System > REST API > Keys > Add. "
+                                "Reinstall the package after every pfSense update."), SSL_FIELD],
+                "CPU, RAM, gateways and uptime (needs the REST API package)."),
     "octoprint": ([KEY("API key", "Settings > Application Keys (or Settings > API).")], "Print progress, time left, temperatures."),
     "mainsail": ([], "Print state, progress and temperatures (via Moonraker, no key needed)."),
     "fluidd": ([], "Print state, progress and temperatures (via Moonraker, no key needed)."),
