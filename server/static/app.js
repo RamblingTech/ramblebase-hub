@@ -32,7 +32,18 @@
   }
 
   /* ---------------- views ---------------- */
+  // In a computer's browser, each screen you open gets a history entry, so the browser's Back
+  // button steps back through RambleBase instead of leaving it. (On the stick, Back is handled
+  // by the stick app, which calls rbBack directly, so none of this runs there.)
+  var fromHistory = false;
+  window.addEventListener('popstate', function () {
+    if (N || current === 'home') return;
+    fromHistory = true;
+    try { window.rbBack(); } finally { fromHistory = false; }
+  });
+
   function show(name) {
+    if (!N && !fromHistory && name !== 'home' && name !== current) history.pushState({ rb: name }, '');
     if (current === 'home') lastHomeFocus = document.activeElement;
     if (current === 'standby' && name !== 'standby') stopStandby();
     if (current === 'live' && name !== 'live') stopTV();
@@ -105,6 +116,12 @@
       return;
     }
     if (current === 'live') { liveKey(ev); return; }
+    // Computer keyboard: Esc (or Backspace outside a text box) works like the remote's Back button.
+    if (!N && (ev.key === 'Escape' || (ev.key === 'Backspace' && document.activeElement.tagName !== 'INPUT'))) {
+      ev.preventDefault();
+      if (current !== 'home' && history.state && history.state.rb) history.back(); else window.rbBack();
+      return;
+    }
     var dir = KEYDIR[ev.key];
     if (!dir) return;
     var a = document.activeElement;
