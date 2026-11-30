@@ -220,6 +220,10 @@ LIVE = {
     "immich": ([KEY("API key", "From an admin account: Account Settings > API Keys > New API Key.")],
                "Photos, videos, and storage used."),
     "uptimekuma": ([KEY("API key", "Settings > API Keys > Add API Key.")], "Monitors up and down, with a details page."),
+    "grafana": ([Field("api_key", "Service account token (optional)", "password",
+                       help="Administration > Users and access > Service accounts > Add service account "
+                            "(role Viewer) > Add service account token. Without it the tile shows version and health only.")],
+                "Alerts firing now, number of dashboards, and version."),
     "glances": ([], "CPU, RAM and swap for the machine Glances runs on (start it with glances -w)."),
     "scrutiny": ([], "Disks, any failing, and the hottest temperature."),
     "portainer": ([KEY("Access token", "My account (top right) > Access tokens > Add access token."), SSL_FIELD],

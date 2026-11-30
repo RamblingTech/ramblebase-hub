@@ -352,6 +352,27 @@ async def fetch_portainer(item, sec=None):
             "stats": [S("Running", run), S("Stopped", stop), S("Unhealthy", sick), S("Environments", len(envs))]}
 
 
+async def fetch_grafana(item, sec=None):
+    key = _s(item, sec, "api_key")
+    async with _client(item) as c:
+        h = _ok(await c.get("/api/health")).json()          # needs no key
+        stats = [S("Version", h.get("version", "?"))]
+        status = "good" if h.get("database") == "ok" else "bad"
+        lines = [] if status == "good" else ["Grafana can't reach its database"]
+        if key:
+            auth = {"Authorization": f"Bearer {key}"}
+            dash = _ok(await c.get("/api/search", params={"type": "dash-db", "limit": 5000}, headers=auth), "token").json()
+            r = await c.get("/api/alertmanager/grafana/api/v2/alerts",
+                            params={"active": "true", "silenced": "false", "inhibited": "false"}, headers=auth)
+            firing = len(_ok(r, "token").json()) if r.status_code != 404 else 0
+            stats = [S("Firing", firing), S("Dashboards", len(dash))] + stats
+            if firing and status == "good":
+                status = "bad"
+        else:
+            lines.append("Add a service account token to see alerts and dashboards")
+    return {"status": status, "stats": stats, "lines": lines}
+
+
 # ---------- smart home and cameras ----------
 
 async def fetch_homeassistant(item, sec=None):
@@ -459,7 +480,7 @@ APPS = {
     "qbittorrent": fetch_qbittorrent, "transmission": fetch_transmission, "sabnzbd": fetch_sabnzbd,
     "plex": fetch_plex, "jellyfin": fetch_jellyfin, "emby": fetch_jellyfin, "tautulli": fetch_tautulli,
     "seerr": fetch_seerr, "jellyseerr": fetch_seerr, "immich": fetch_immich,
-    "uptimekuma": fetch_uptimekuma, "glances": fetch_glances, "scrutiny": fetch_scrutiny, "portainer": fetch_portainer,
+    "uptimekuma": fetch_uptimekuma, "grafana": fetch_grafana, "glances": fetch_glances, "scrutiny": fetch_scrutiny, "portainer": fetch_portainer,
     "homeassistant": fetch_homeassistant, "frigate": fetch_frigate, "unifi": fetch_unifi,
     "octoprint": fetch_octoprint, "mainsail": fetch_moonraker, "fluidd": fetch_moonraker,
 }
