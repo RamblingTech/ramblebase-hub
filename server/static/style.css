@@ -216,14 +216,18 @@ body:not(.on-home) .bg-layer { display: none; }
 .lab-stat-value { font-size: 32px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-stats.n4 .lab-stat-value { font-size: 26px; }
 
-/* Homelab quick view row on the home screen */
-.hubrow .lab-card.mini { flex: 0 0 440px; height: 180px; padding: 18px 22px; gap: 4px; }
-.lab-card.mini .lab-icon, .lab-card.mini .lab-letter { width: 44px; height: 44px; font-size: 24px; }
-.lab-card.mini .lab-name { font-size: 25px; }
-.lab-card.mini .lab-stats { margin-top: 10px; gap: 10px; }
-.lab-card.mini .lab-stat-label { font-size: 15px; }
-.lab-card.mini .lab-stat-value { font-size: 28px; }
-.lab-card.mini .lab-stats.n4 .lab-stat-value { font-size: 22px; }
-.lab-card.mini .lab-big { font-size: 32px; margin-top: 4px; }
-.lab-card.mini.bad .lab-big { font-size: 26px; }
-.lab-card.mini .lab-line { font-size: 19px; }
+/* Homelab quick view row on the home screen: compact tiles, about five across */
+.hubrow { gap: 20px; padding-top: 16px; padding-bottom: 18px; }
+.hubrow .lab-card.mini { flex: 0 0 320px; height: 132px; padding: 14px 18px; gap: 2px; border-radius: 14px; }
+.lab-card.mini .lab-top { gap: 10px; }
+.lab-card.mini .lab-icon, .lab-card.mini .lab-letter { width: 32px; height: 32px; border-radius: 8px; font-size: 18px; }
+.lab-card.mini .lab-name { font-size: 21px; }
+.lab-card.mini .dot { width: 12px; height: 12px; }
+.lab-card.mini .lab-stats { margin-top: 8px; gap: 8px; }
+.lab-card.mini .lab-stat-label { font-size: 12px; }
+.lab-card.mini .lab-stat-value { font-size: 23px; margin-top: 0; }
+.lab-card.mini .lab-stats.n4 .lab-stat-value { font-size: 18px; }
+.lab-card.mini .lab-big { font-size: 25px; margin-top: 6px; }
+.lab-card.mini.bad .lab-big { font-size: 21px; }
+.lab-card.mini .lab-line { font-size: 15px; }
+.lab-card.mini .lab-line ~ .lab-line { display: none; }   /* one detail line on the compact tiles */
