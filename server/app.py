@@ -936,11 +936,11 @@ async def api_backgrounds():
 _bg_cache: dict = {}
 
 
-def _render_bg(path: Path) -> bytes:
+def _render_bg(path: Path, w: int = 1920) -> bytes:
     from PIL import Image, ImageOps
     with Image.open(path) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
-        im = ImageOps.fit(im, (1920, 1080), Image.LANCZOS)
+        im = ImageOps.fit(im, (w, w * 9 // 16), Image.LANCZOS)
         from io import BytesIO
         buf = BytesIO()
         im.save(buf, "JPEG", quality=82, optimize=True)
@@ -948,22 +948,90 @@ def _render_bg(path: Path) -> bytes:
 
 
 @app.get("/bg/{name:path}")
-async def background(name: str):
+async def background(name: str, w: int = 1920):
+    """A background photo cropped to the TV's shape. ?w=320 = a small preview for the settings page."""
     files = {p.relative_to(BG_DIR).as_posix(): p for p in _bg_files()}
     path = files.get(name)
     if not path:
         raise HTTPException(404, "No such background")
-    key = (name, path.stat().st_mtime)
+    w = 320 if w <= 320 else 1920
+    key = (name, path.stat().st_mtime, w)
     data = _bg_cache.get(key)
     if data is None:
         try:
-            data = await asyncio.to_thread(_render_bg, path)
+            data = await asyncio.to_thread(_render_bg, path, w)
         except Exception:
             raise HTTPException(415, "Couldn't read that image")
         if len(_bg_cache) > 40:
             _bg_cache.clear()
         _bg_cache[key] = data
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+# Adding and removing photos from the settings page (no command line needed).
+
+def _bg_name(name: str) -> str:
+    stem, dot, ext = Path(name).name.rpartition(".")
+    stem = re.sub(r"[^A-Za-z0-9 _-]+", "", stem if dot else ext).strip()[:60] or "photo"
+    ext = ("." + ext.lower()) if dot else ""
+    if ext not in BG_EXTS:
+        raise HTTPException(400, "Use a JPG, PNG or WebP picture. (iPhone HEIC photos: export them as JPG first.)")
+    out, n = stem + ext, 2
+    while (BG_DIR / out).exists():
+        out, n = f"{stem}-{n}{ext}", n + 1
+    return out
+
+
+@app.post("/api/setup/backgrounds")
+async def api_bg_upload(request: Request, name: str = ""):
+    """One photo, sent as the request body (the settings page sends each file you pick)."""
+    _check_pin(request)
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "That file was empty")
+    if len(data) > 30_000_000:
+        raise HTTPException(400, "That picture is over 30 MB. Use a smaller one.")
+    fname = _bg_name(name)
+
+    def check():
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(data)) as im:
+            im.verify()
+    try:
+        await asyncio.to_thread(check)
+    except Exception:
+        raise HTTPException(400, f"{name or 'That file'} isn't a picture RambleBase can read.")
+    try:
+        BG_DIR.mkdir(parents=True, exist_ok=True)
+        (BG_DIR / fname).write_bytes(data)
+        try:
+            st = BG_DIR.stat()
+            os.chown(BG_DIR / fname, st.st_uid, st.st_gid)   # keep it owned like the folder
+        except OSError:
+            pass
+    except OSError as e:
+        if e.errno == 30:   # read-only
+            raise HTTPException(500, "The backgrounds folder is read-only. In docker-compose.yml change "
+                                     "./backgrounds:/backgrounds:ro to ./backgrounds:/backgrounds, then run "
+                                     "docker compose up -d")
+        raise HTTPException(500, f"Couldn't save it ({e.strerror}).")
+    return {"ok": True, "name": fname}
+
+
+@app.delete("/api/setup/backgrounds/{name:path}")
+async def api_bg_delete(name: str, request: Request):
+    _check_pin(request)
+    path = {p.relative_to(BG_DIR).as_posix(): p for p in _bg_files()}.get(name)
+    if not path:
+        raise HTTPException(404, "No such photo")
+    try:
+        path.unlink()
+    except OSError as e:
+        if e.errno == 30:
+            raise HTTPException(500, "The backgrounds folder is read-only (see docker-compose.yml).")
+        raise HTTPException(500, f"Couldn't delete it ({e.strerror}).")
+    return {"ok": True}
 
 
 # ---------- Homelab screen (Heimdall-style tiles) ----------

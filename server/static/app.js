@@ -1037,7 +1037,14 @@
     };
     img.src = url;
   }
-  setInterval(nextBackground, 300000);
+  // Every 5 minutes: check for photos added or deleted on the settings page, then show the next one.
+  setInterval(function () {
+    getJSON('/api/backgrounds').then(function (list) {
+      bgList = list || [];
+      if (!bgList.length) { bgIdx = -1; $('#bg-a').classList.remove('show'); $('#bg-b').classList.remove('show'); }
+      else nextBackground();
+    }).catch(function () { nextBackground(); });
+  }, 300000);
   setInterval(loadBackgrounds, 600000);
 
   /* ---------------- start up ---------------- */

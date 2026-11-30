@@ -47,6 +47,7 @@
     load();
     loadHub();
     loadApps();
+    loadBgs();
   });
   $('#pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pin-go').click(); });
 
@@ -799,7 +800,67 @@
   }
   $('#apps-save').addEventListener('click', saveApps);
 
+  /* ---------- Background photos ---------- */
+  function loadBgs() {
+    return api('GET', '/api/backgrounds').then(function (list) {
+      var box = $('#bg-list');
+      box.innerHTML = '';
+      $('#bg-empty').hidden = list.length > 0;
+      $('#bg-count').textContent = list.length ? list.length + ' photo' + (list.length === 1 ? '' : 's') : 'None';
+      $('#bg-count').className = 'chip' + (list.length ? ' on' : '');
+      list.forEach(function (name) {
+        var it = document.createElement('div'); it.className = 'bgitem';
+        var img = document.createElement('img'); img.loading = 'lazy'; img.alt = name;
+        img.src = '/bg/' + name.split('/').map(encodeURIComponent).join('/') + '?w=320';
+        var del = document.createElement('button'); del.textContent = 'Delete';
+        del.addEventListener('click', function () {
+          if (!confirm('Delete ' + name + '?')) return;
+          api('DELETE', '/api/setup/backgrounds/' + name.split('/').map(encodeURIComponent).join('/'))
+            .then(loadBgs).catch(function (e) { hubMsg('#bg-msg', e.message, false); });
+        });
+        var cap = document.createElement('span'); cap.textContent = name;
+        it.appendChild(img); it.appendChild(del); it.appendChild(cap);
+        box.appendChild(it);
+      });
+    }).catch(function (e) { hubMsg('#bg-msg', e.message, false); });
+  }
+  // Each picked photo is sent on its own, one after another.
+  function uploadBgs(files) {
+    files = Array.prototype.slice.call(files || []);
+    if (!files.length) return;
+    var done = 0, failed = [];
+    files.reduce(function (p, f) {
+      return p.then(function () {
+        hubMsg('#bg-msg', 'Adding ' + (done + 1) + ' of ' + files.length + '…', 'note');
+        return fetch('/api/setup/backgrounds?name=' + encodeURIComponent(f.name), {
+          method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Setup-Pin': pin() }, body: f
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok) failed.push(b.detail || f.name);
+            else done++;
+          });
+        }).catch(function () { failed.push(f.name + ': upload failed'); });
+      });
+    }, Promise.resolve()).then(function () {
+      hubMsg('#bg-msg', failed.length ? (done ? done + ' added. ' : '') + failed.join(' ')
+        : done + ' photo' + (done === 1 ? '' : 's') + ' added. The TV shows them from its next change (every 5 minutes).',
+        !failed.length);
+      $('#bg-file').value = '';
+      loadBgs();
+    });
+  }
+  $('#bg-file').addEventListener('change', function () { uploadBgs($('#bg-file').files); });
+  var drop = $('#bg-drop');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { uploadBgs(e.dataTransfer.files); });
+
   load();
   loadHub();
   loadApps();
+  loadBgs();
 })();
